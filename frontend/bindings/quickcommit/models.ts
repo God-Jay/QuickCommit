@@ -6,6 +6,23 @@
 import * as git$0 from "./internal/git/models.js";
 
 /**
+ * AutoFetchFailure names the project whose background fetch failed.
+ */
+export interface AutoFetchFailure {
+    "root": string;
+    "name": string;
+    "error": string;
+}
+
+/**
+ * ConflictList is what the conflicts dialog shows.
+ */
+export interface ConflictList {
+    "sides": git$0.ConflictSides;
+    "files": git$0.Conflict[] | null;
+}
+
+/**
  * OpEvent describes a running or finished operation.
  */
 export interface OpEvent {
@@ -26,6 +43,15 @@ export interface OpEvent {
      * set on op:done when it failed
      */
     "error"?: string;
+}
+
+/**
+ * PatchSource is where Apply Patch reads from: a file or the clipboard.
+ */
+export interface PatchSource {
+    "path": string;
+    "clipboard": boolean;
+    "threeWay": boolean;
 }
 
 /**

@@ -13,6 +13,8 @@ import type { ProjectSummary } from "../bindings/quickcommit";
 import { CommitWorkspace } from "./components/CommitWorkspace";
 import { LogView } from "./components/LogView";
 import { CommitIcon, LogIcon, ProjectIcon } from "./icons";
+import { OperationBanner } from "./components/conflicts";
+import { ConsoleIcon, ConsoleWindow, MoreMenu, StashIcon, StashWindow } from "./components/tools";
 
 export interface ProjectContext {
   root: string;
@@ -73,6 +75,20 @@ export const toolWindows: ToolWindowDef[] = [
   },
 
   // --- Conflicts, stash, patches, command log, worktrees, settings (M3.3, M5) ---
+  {
+    id: "stash",
+    title: "Stash",
+    icon: <StashIcon />,
+    side: "bottom",
+    render: (c) => <StashWindow root={c.root} visible={c.active && c.visible} dark={c.dark} />,
+  },
+  {
+    id: "console",
+    title: "Console",
+    icon: <ConsoleIcon />,
+    side: "bottom",
+    render: (c) => <ConsoleWindow root={c.root} />,
+  },
 ];
 
 export const projectBarItems: BarItemDef[] = [
@@ -85,8 +101,10 @@ export const projectBarItems: BarItemDef[] = [
   // --- History and files (M3.1, M3.2, M4) ---
 
   // --- Conflicts and tools (M3.3, M5) ---
+  { id: "tools-more", render: (c) => <MoreMenu root={c.root} active={c.active} /> },
 ];
 
 export const projectBanners: BarItemDef[] = [
   // --- Conflicts and tools (M3.3, M5) ---
+  { id: "operation", render: (c) => <OperationBanner root={c.root} project={c.project} /> },
 ];

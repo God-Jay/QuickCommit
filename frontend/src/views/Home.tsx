@@ -4,6 +4,8 @@ import { BranchStatus } from "../components/BranchStatus";
 import { relativeTime, shortPath, STATE_LABEL } from "../format";
 import { Close, Plus, Refresh } from "../icons";
 import { errorMessage } from "../util";
+import { runAction } from "../actions";
+import { GearIcon } from "../components/tools/icons";
 
 interface Props {
   projects: ProjectSummary[] | null;
@@ -32,6 +34,9 @@ export function Home({ projects, onOpen, onReload }: Props) {
         <span className="spacer" />
         <button className="icon-btn" title="Refresh" onClick={onReload}>
           <Refresh />
+        </button>
+        <button className="icon-btn" title="Settings" aria-label="Settings" onClick={() => runAction("settings.open")}>
+          <GearIcon />
         </button>
         <button className="primary with-icon" onClick={add}>
           <Plus /> Add Project
