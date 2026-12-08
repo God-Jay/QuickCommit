@@ -71,7 +71,8 @@ const logCacheSize = 6
 // checkouts, fetches, resets…
 func (r *Repo) RefState(ctx context.Context) string {
 	out, _ := r.Git(ctx, "show-ref", "--head")
-	sum := sha1.Sum(out)
+	branch, _ := r.Git(ctx, "symbolic-ref", "--quiet", "HEAD") // switching between branches on the same commit
+	sum := sha1.Sum(append(out, branch...))
 	return hex.EncodeToString(sum[:8])
 }
 

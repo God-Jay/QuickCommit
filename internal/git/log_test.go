@@ -235,6 +235,14 @@ func TestLogCacheReusesUntilRefsChange(t *testing.T) {
 	if q3.Result.ID == q1.Result.ID || q3.Result.Total != 2 {
 		t.Fatalf("query not refreshed: %+v", q3.Result)
 	}
+	// Same commit, other branch: the "current branch" labels change.
+	sh(t, r.Root, "git", "switch", "-q", "-c", "other")
+	if q4, _ := c.Query(ctx, r, LogFilter{}); q4.Result.ID == q3.Result.ID {
+		t.Fatal("query not refreshed after switching branches")
+	}
+	if q5, _ := c.Query(ctx, r, LogFilter{Text: "two"}); q5.Result.Total != 1 || !q5.Result.Filtered {
+		t.Fatalf("filtered query from cache: %+v", q5.Result)
+	}
 }
 
 func TestLogQueryEmptyRepoAndPaging(t *testing.T) {
