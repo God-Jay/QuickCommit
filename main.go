@@ -11,6 +11,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 
+	"quickcommit/internal/askpass"
 	"quickcommit/internal/git"
 	"quickcommit/internal/project"
 	"quickcommit/internal/settings"
@@ -28,6 +29,10 @@ const usage = `Usage:
 `
 
 func main() {
+	// git and ssh run `quickcommit askpass <prompt>` to ask for credentials.
+	if len(os.Args) > 1 && os.Args[1] == askpass.Subcommand {
+		os.Exit(askpass.Main(os.Args[2:], os.Stdout, os.Stderr))
+	}
 	args := os.Args[1:]
 	if len(args) > 0 && (args[0] == "-h" || args[0] == "--help") {
 		fmt.Print(usage)

@@ -15,6 +15,8 @@ import type * as settings$0 from "../../../../../quickcommit/internal/settings/m
 declare module "@wailsio/runtime" {
     namespace Events {
         interface CustomEvents {
+            "askpass:done": main$0.AuthPromptDone;
+            "askpass:prompt": main$0.AuthPrompt;
             "op:done": main$0.OpEvent;
             "op:progress": main$0.OpEvent;
             "op:start": main$0.OpEvent;
