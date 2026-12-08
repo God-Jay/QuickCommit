@@ -1,0 +1,283 @@
+package git
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+var ctx = context.Background()
+
+// TestMain keeps the user's own git config (signing, hooks path, …) out of the tests.
+func TestMain(m *testing.M) {
+	os.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	os.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	os.Exit(m.Run())
+}
+
+// newRepo creates an empty repository with a committer identity.
+func newRepo(t *testing.T) *Repo {
+	t.Helper()
+	dir := t.TempDir()
+	sh(t, dir, "git", "init", "-q", "-b", "main")
+	sh(t, dir, "git", "config", "user.name", "Test")
+	sh(t, dir, "git", "config", "user.email", "test@example.com")
+	sh(t, dir, "git", "config", "commit.gpgsign", "false")
+	r, err := Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func sh(t *testing.T, dir string, name string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command(name, args...)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%s %v: %v\n%s", name, args, err, out)
+	}
+	return string(out)
+}
+
+func write(t *testing.T, r *Repo, path, content string) {
+	t.Helper()
+	full := filepath.Join(r.Root, path)
+	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func headFiles(t *testing.T, r *Repo) map[string]string {
+	t.Helper()
+	files := map[string]string{}
+	for _, name := range strings.Split(strings.TrimSuffix(sh(t, r.Root, "git", "ls-tree", "-r", "-z", "--name-only", "HEAD"), "\x00"), "\x00") {
+		files[name] = sh(t, r.Root, "git", "show", "HEAD:"+name)
+	}
+	return files
+}
+
+func statusMap(t *testing.T, r *Repo) map[string]Change {
+	t.Helper()
+	changes, err := r.Status(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := map[string]Change{}
+	for _, c := range changes {
+		m[c.Path] = c
+	}
+	return m
+}
+
+func TestStatusCombinesIndexAndWorktree(t *testing.T) {
+	r := newRepo(t)
+	write(t, r, "mod.txt", "1\n")
+	write(t, r, "del.txt", "1\n")
+	write(t, r, "old.txt", "rename me\nwith enough content to detect\n")
+	write(t, r, "staged-del.txt", "1\n")
+	sh(t, r.Root, "git", "add", ".")
+	sh(t, r.Root, "git", "commit", "-qm", "init")
+
+	write(t, r, "mod.txt", "2\n")
+	os.Remove(filepath.Join(r.Root, "del.txt"))
+	sh(t, r.Root, "git", "rm", "-q", "staged-del.txt")
+	sh(t, r.Root, "git", "mv", "old.txt", "new.txt")
+	write(t, r, "added.txt", "new\n")
+	sh(t, r.Root, "git", "add", "added.txt")
+	write(t, r, "added.txt", "new, then edited\n")
+	write(t, r, "added-then-gone.txt", "x\n")
+	sh(t, r.Root, "git", "add", "added-then-gone.txt")
+	os.Remove(filepath.Join(r.Root, "added-then-gone.txt"))
+	write(t, r, "dir with space/ünï cödé.txt", "u\n")
+
+	got := statusMap(t, r)
+	want := map[string]Change{
+		"mod.txt":                     {Path: "mod.txt", Status: StatusModified},
+		"del.txt":                     {Path: "del.txt", Status: StatusDeleted},
+		"staged-del.txt":              {Path: "staged-del.txt", Status: StatusDeleted},
+		"new.txt":                     {Path: "new.txt", OrigPath: "old.txt", Status: StatusRenamed},
+		"added.txt":                   {Path: "added.txt", Status: StatusAdded},
+		"dir with space/ünï cödé.txt": {Path: "dir with space/ünï cödé.txt", Status: StatusUntracked},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("status\n got: %+v\nwant: %+v", got, want)
+	}
+}
+
+func TestCommitOnlySelectedAndKeepsUserIndex(t *testing.T) {
+	r := newRepo(t)
+	write(t, r, "a.txt", "a1\n")
+	write(t, r, "b.txt", "b1\n")
+	sh(t, r.Root, "git", "add", ".")
+	sh(t, r.Root, "git", "commit", "-qm", "init")
+
+	write(t, r, "a.txt", "a2\n")
+	write(t, r, "b.txt", "b2\n")
+	sh(t, r.Root, "git", "add", "b.txt") // user staged b.txt themselves
+	write(t, r, "b.txt", "b3\n")
+	write(t, r, "c.txt", "untracked\n")
+
+	res, err := r.Commit(ctx, CommitOptions{Message: "change a\n\nbody", Paths: []string{"a.txt"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Subject != "change a" || len(res.Hash) != 40 || res.Warning != "" {
+		t.Fatalf("unexpected result %+v", res)
+	}
+
+	files := headFiles(t, r)
+	if files["a.txt"] != "a2\n" || files["b.txt"] != "b1\n" || files["c.txt"] != "" {
+		t.Fatalf("HEAD has wrong content: %v", files)
+	}
+	// a.txt is clean everywhere; b.txt keeps the user's staged "b2".
+	if staged := sh(t, r.Root, "git", "diff", "--cached", "--name-only"); strings.TrimSpace(staged) != "b.txt" {
+		t.Fatalf("staged files = %q, want b.txt", staged)
+	}
+	if b := sh(t, r.Root, "git", "show", ":b.txt"); b != "b2\n" {
+		t.Fatalf("index b.txt = %q, want b2", b)
+	}
+	st := statusMap(t, r)
+	if _, ok := st["a.txt"]; ok {
+		t.Fatalf("a.txt still listed as changed: %+v", st)
+	}
+}
+
+func TestCommitUntrackedDeletedAndRenamed(t *testing.T) {
+	r := newRepo(t)
+	write(t, r, "gone.txt", "1\n")
+	write(t, r, "old.txt", "rename me\nwith enough content to detect\n")
+	sh(t, r.Root, "git", "add", ".")
+	sh(t, r.Root, "git", "commit", "-qm", "init")
+
+	os.Remove(filepath.Join(r.Root, "gone.txt"))
+	os.Mkdir(filepath.Join(r.Root, "sub"), 0o755)
+	sh(t, r.Root, "git", "mv", "old.txt", "sub/new.txt")
+	write(t, r, "fresh file.txt", "hello\n")
+
+	if _, err := r.Commit(ctx, CommitOptions{Message: "mixed", Paths: []string{"gone.txt", "sub/new.txt", "fresh file.txt"}}); err != nil {
+		t.Fatal(err)
+	}
+	files := headFiles(t, r)
+	if _, ok := files["gone.txt"]; ok {
+		t.Error("gone.txt still in HEAD")
+	}
+	if _, ok := files["old.txt"]; ok {
+		t.Error("old.txt still in HEAD")
+	}
+	if files["sub/new.txt"] == "" || files["fresh file.txt"] != "hello\n" {
+		t.Errorf("missing files in HEAD: %v", files)
+	}
+	if st := statusMap(t, r); len(st) != 0 {
+		t.Errorf("working tree not clean after commit: %+v", st)
+	}
+}
+
+func TestInitialCommit(t *testing.T) {
+	r := newRepo(t)
+	write(t, r, "one.txt", "1\n")
+	write(t, r, "two.txt", "2\n")
+	if _, err := r.Commit(ctx, CommitOptions{Message: "first", Paths: []string{"one.txt"}}); err != nil {
+		t.Fatal(err)
+	}
+	files := headFiles(t, r)
+	if len(files) != 1 || files["one.txt"] != "1\n" {
+		t.Fatalf("HEAD = %v", files)
+	}
+	if st := statusMap(t, r); st["two.txt"].Status != StatusUntracked {
+		t.Fatalf("two.txt should stay untracked: %+v", st)
+	}
+}
+
+func TestAmend(t *testing.T) {
+	r := newRepo(t)
+	write(t, r, "a.txt", "1\n")
+	sh(t, r.Root, "git", "add", ".")
+	sh(t, r.Root, "git", "commit", "-qm", "first")
+	write(t, r, "a.txt", "2\n")
+	sh(t, r.Root, "git", "commit", "-qam", "second")
+
+	msg, err := r.LastCommitMessage(ctx)
+	if err != nil || msg != "second" {
+		t.Fatalf("LastCommitMessage = %q, %v", msg, err)
+	}
+
+	// Message-only amend.
+	if _, err := r.Commit(ctx, CommitOptions{Message: "second, reworded", Amend: true}); err != nil {
+		t.Fatal(err)
+	}
+	// Amend with a new file.
+	write(t, r, "b.txt", "b\n")
+	if _, err := r.Commit(ctx, CommitOptions{Message: "second, with b", Paths: []string{"b.txt"}, Amend: true}); err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.TrimSpace(sh(t, r.Root, "git", "rev-list", "--count", "HEAD")); n != "2" {
+		t.Fatalf("commit count = %s, want 2", n)
+	}
+	files := headFiles(t, r)
+	if files["a.txt"] != "2\n" || files["b.txt"] != "b\n" {
+		t.Fatalf("HEAD = %v", files)
+	}
+}
+
+func TestCommitErrors(t *testing.T) {
+	r := newRepo(t)
+	write(t, r, "a.txt", "1\n")
+	sh(t, r.Root, "git", "add", ".")
+	sh(t, r.Root, "git", "commit", "-qm", "init")
+	write(t, r, "a.txt", "2\n")
+
+	if _, err := r.Commit(ctx, CommitOptions{Message: "  ", Paths: []string{"a.txt"}}); err == nil {
+		t.Error("empty message accepted")
+	}
+	if _, err := r.Commit(ctx, CommitOptions{Message: "x"}); err == nil {
+		t.Error("empty selection accepted")
+	}
+	if _, err := r.Commit(ctx, CommitOptions{Message: "x", Paths: []string{"not-changed.txt"}}); err == nil {
+		t.Error("selection with no changes accepted")
+	}
+
+	hook := filepath.Join(r.GitDir, "hooks", "pre-commit")
+	os.MkdirAll(filepath.Dir(hook), 0o755)
+	os.WriteFile(hook, []byte("#!/bin/sh\necho 'lint failed: fix it' >&2\nexit 1\n"), 0o755)
+	_, err := r.Commit(ctx, CommitOptions{Message: "x", Paths: []string{"a.txt"}})
+	if err == nil || !strings.Contains(err.Error(), "lint failed: fix it") {
+		t.Fatalf("hook failure not reported: %v", err)
+	}
+	if files := headFiles(t, r); files["a.txt"] != "1\n" {
+		t.Fatal("rejected commit changed HEAD")
+	}
+}
+
+func TestFileDiff(t *testing.T) {
+	r := newRepo(t)
+	write(t, r, "a.go", "package a\n")
+	write(t, r, "bin.dat", "\x00\x01\x02")
+	sh(t, r.Root, "git", "add", ".")
+	sh(t, r.Root, "git", "commit", "-qm", "init")
+	write(t, r, "a.go", "package a\n\nfunc A() {}\n")
+	write(t, r, "bin.dat", "\x00\x01\x03")
+
+	d, err := r.FileDiff(ctx, Change{Path: "a.go", Status: StatusModified})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Original != "package a\n" || d.Modified != "package a\n\nfunc A() {}\n" {
+		t.Fatalf("diff = %+v", d)
+	}
+	d, err = r.FileDiff(ctx, Change{Path: "bin.dat", Status: StatusModified})
+	if err != nil || !d.Binary {
+		t.Fatalf("binary not detected: %+v, %v", d, err)
+	}
+	if _, err := r.FileDiff(ctx, Change{Path: "../outside", Status: StatusModified}); err == nil {
+		t.Fatal("path traversal accepted")
+	}
+}

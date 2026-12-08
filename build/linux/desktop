@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=QuickCommit
+Comment=Modal-style git commit tool
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/quickcommit %u
+Terminal=false
+Type=Application
+Icon=quickcommit
+Categories=Utility;
+StartupWMClass=quickcommit
+
+ 
