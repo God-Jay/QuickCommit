@@ -1,79 +1,118 @@
-import { useCallback, useEffect, useState } from "react";
-import { GitService } from "../../bindings/quickcommit";
-import type { CommitInfo, Ref } from "../../bindings/quickcommit/internal/git/models";
-import { useRepoChanged } from "../api";
-import { formatDate } from "../format";
-import { Refresh } from "../icons";
-import { errorMessage } from "../util";
+import { useEffect, useState } from "react";
+import type { LogFilter } from "../../bindings/quickcommit/internal/git/models";
+import { registerAction, runAction } from "../actions";
+import { Close, Plus } from "../icons";
+import { usePersistentState } from "../util";
+import { LogTab } from "./log/LogTab";
+import { emptyFilter, requestShow, showRequests, tabTitle, type LogTabState } from "./log/model";
+import "./log/log.css";
 
-/**
- * The Git tool window's Log tab. For now a plain list of the newest commits
- * of all branches; the graph, filters and details pane come with M2.
- */
-export function LogView({ root, visible }: { root: string; visible: boolean }) {
-  const [commits, setCommits] = useState<CommitInfo[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
+// log.show(root, {hash?, branch?, path?}): open the Git tool window and filter / select.
+registerAction("log.show", (root: string, opts?: { hash?: string; branch?: string; path?: string }) => {
+  runAction("toolwindow.show", root, "git");
+  requestShow(root, opts ?? {});
+});
+// commit.details(root, hash): show the commit in the Log with its details.
+registerAction("commit.details", (root: string, hash: string) => {
+  runAction("toolwindow.show", root, "git");
+  requestShow(root, { hash });
+});
 
-  const load = useCallback(async () => {
-    try {
-      setCommits((await GitService.Log(root, 500)) ?? []);
-      setError(null);
-    } catch (err) {
-      setError(errorMessage(err));
-    }
-  }, [root]);
-
-  useEffect(() => {
-    if (visible) load();
-  }, [visible, load]);
-  useRepoChanged(root, () => visible && load());
-
-  return (
-    <div className="log">
-      <div className="toolbar">
-        <span className="tool-title">Log</span>
-        <button className="icon-btn" title="Refresh" onClick={load}>
-          <Refresh />
-        </button>
-        <span className="muted log-note">All branches · newest {commits?.length ?? 0} commits</span>
-      </div>
-      {error ? (
-        <div className="empty error-text">{error}</div>
-      ) : commits && commits.length === 0 ? (
-        <div className="empty">No commits yet</div>
-      ) : (
-        <div className="log-table" role="table">
-          {commits?.map((c) => (
-            <div
-              key={c.hash}
-              role="row"
-              className={`log-row ${selected === c.hash ? "selected" : ""}`}
-              onMouseDown={() => setSelected(c.hash)}
-            >
-              <span className="log-subject">
-                {(c.refs ?? []).map((r) => (
-                  <RefLabel key={`${r.kind}:${r.name}`} refInfo={r} />
-                ))}
-                <span title={c.subject}>{c.subject}</span>
-              </span>
-              <span className="log-author" title={c.email}>
-                {c.author}
-              </span>
-              <span className="log-date">{formatDate(c.time)}</span>
-              <span className="log-hash">{c.hash.slice(0, 8)}</span>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
+interface TabsState {
+  tabs: LogTabState[];
+  active: string;
 }
 
-function RefLabel({ refInfo: r }: { refInfo: Ref }) {
+const newId = () => Math.random().toString(36).slice(2, 10);
+const initialTabs = (): TabsState => {
+  const id = newId();
+  return { tabs: [{ id, filter: emptyFilter() }], active: id };
+};
+
+/**
+ * The Git tool window: Log tabs, each with its own filters (persisted per
+ * project), and "+" to add one.
+ */
+export function LogView({ root, visible, active = visible, dark = false }: { root: string; visible: boolean; active?: boolean; dark?: boolean }) {
+  const [state, setState] = usePersistentState<TabsState>(`qc.logTabs:${root}`, initialTabs());
+  const tabs = state.tabs?.length ? state.tabs : initialTabs().tabs;
+  const activeId = tabs.some((t) => t.id === state.active) ? state.active : tabs[0].id;
+  const [selectRequest, setSelectRequest] = useState<{ hash: string; seq: number } | null>(null);
+
+  const setFilter = (id: string, filter: LogFilter) => setState({ tabs: tabs.map((t) => (t.id === id ? { ...t, filter } : t)), active: activeId });
+  const addTab = (filter: LogFilter = emptyFilter()) => {
+    const id = newId();
+    setState({ tabs: [...tabs, { id, filter }], active: id });
+  };
+  const closeTab = (id: string) => {
+    const i = tabs.findIndex((t) => t.id === id);
+    const rest = tabs.filter((t) => t.id !== id);
+    setState({ tabs: rest, active: id === activeId ? rest[Math.max(0, i - 1)].id : activeId });
+  };
+
+  // Requests from log.show / commit.details for this project.
+  const requests = showRequests.use();
+  const req = requests[root];
+  useEffect(() => {
+    if (!req) return;
+    showRequests.set((m) => {
+      const { [root]: _done, ...rest } = m;
+      return rest;
+    });
+    if (req.branch || req.path) {
+      const f = emptyFilter();
+      if (req.branch) f.branches = [req.branch];
+      if (req.path) f.paths = [req.path];
+      setFilter(activeId, f);
+    }
+    if (req.hash) setSelectRequest({ hash: req.hash, seq: req.seq });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [req?.seq]);
+
   return (
-    <span className={`ref ref-${r.kind} ${r.current ? "current" : ""}`} title={r.current ? `${r.name} (current branch)` : r.name}>
-      {r.name}
-    </span>
+    <div className="log lg-view">
+      <div className="lg-tabs" role="tablist">
+        <span className="tool-title">Git</span>
+        {tabs.map((t, i) => (
+          <div
+            key={t.id}
+            role="tab"
+            aria-selected={t.id === activeId}
+            className={`lg-tabbtn ${t.id === activeId ? "active" : ""}`}
+            onMouseDown={() => setState({ tabs, active: t.id })}
+            title={tabTitle(t, i)}
+          >
+            <span className="lg-tabname">{tabTitle(t, i)}</span>
+            {i > 0 && (
+              <button
+                className="icon-btn lg-tabclose"
+                aria-label="Close tab"
+                onMouseDown={(e) => e.stopPropagation()}
+                onClick={() => closeTab(t.id)}
+              >
+                <Close size={10} />
+              </button>
+            )}
+          </div>
+        ))}
+        <button className="icon-btn" title="New Log tab" onClick={() => addTab()}>
+          <Plus size={12} />
+        </button>
+      </div>
+      {tabs.map((t) => (
+        <div key={t.id} className="lg-tabpane" style={{ display: t.id === activeId ? "flex" : "none" }}>
+          <LogTab
+            root={root}
+            filter={t.filter}
+            onFilterChange={(f) => setFilter(t.id, f)}
+            onOpenTab={addTab}
+            visible={visible && t.id === activeId}
+            active={active}
+            dark={dark}
+            selectRequest={t.id === activeId ? selectRequest : null}
+          />
+        </div>
+      ))}
+    </div>
   );
 }

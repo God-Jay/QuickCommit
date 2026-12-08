@@ -53,7 +53,7 @@ export const toolWindows: ToolWindowDef[] = [
     icon: <LogIcon />,
     side: "bottom",
     hotkey: "mod+9",
-    render: (c) => <LogView root={c.root} visible={c.active && c.visible} />,
+    render: (c) => <LogView root={c.root} visible={c.active && c.visible} active={c.active} dark={c.dark} />,
   },
 
   // --- Local changes: partial commit, rollback, changelists, shelve (M1) ---
