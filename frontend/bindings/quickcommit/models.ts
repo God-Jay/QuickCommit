@@ -6,6 +6,14 @@
 import * as git$0 from "./internal/git/models.js";
 
 /**
+ * LogContaining lists the branches and tags that contain a commit.
+ */
+export interface LogContaining {
+    "branches": string[] | null;
+    "tags": string[] | null;
+}
+
+/**
  * OpEvent describes a running or finished operation.
  */
 export interface OpEvent {

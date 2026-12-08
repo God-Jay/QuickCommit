@@ -3,6 +3,7 @@
 
 export {
     RefKind,
+    ResetMode,
     State,
     Status
 } from "./models.js";
@@ -11,11 +12,22 @@ export type {
     BranchInfo,
     BranchRef,
     Change,
+    CommitDetail,
+    CommitFileChange,
     CommitInfo,
     CommitOptions,
     CommitResult,
     DiffContent,
     FileContent,
+    GraphEdge,
+    GraphRow,
+    HistoryOutcome,
+    LogFilter,
+    LogQueryResult,
+    LogRow,
+    PushedInfo,
+    RebaseEntry,
+    RebasePlan,
     Ref,
     Snapshot
 } from "./models.js";
