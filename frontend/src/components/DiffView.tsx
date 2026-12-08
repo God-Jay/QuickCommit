@@ -60,14 +60,16 @@ export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView(prop
   const [collapseUnchanged, setCollapseUnchanged] = usePersistentState("qc.diff.collapseUnchanged", false);
 
   // Monaco handlers are registered once; they read the current state from here.
-  const live = useRef({ props, hunks: null as FileHunks | null });
+  const live = useRef({ props, hunks: null as FileHunks | null, text: false });
   live.current.props = props;
   live.current.hunks = load.kind === "ready" ? load.hunks : null;
+  live.current.text = load.kind === "ready" && !load.diff.binary && !load.diff.tooLarge && !load.diff.submodule;
   const pendingJump = useRef<"first" | "last">("first");
 
   const anchors = (): number[] => {
     const e = editor.current;
     const fh = live.current.hunks;
+    if (!live.current.text) return [];
     let list: number[];
     if (fh && (fh.hunks?.length ?? 0) > 0) list = fh.hunks!.map(hunkAnchor);
     else list = (e?.getLineChanges() ?? []).map((c) => Math.max(1, c.modifiedStartLineNumber));

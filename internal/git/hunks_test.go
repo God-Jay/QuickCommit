@@ -9,8 +9,8 @@ import (
 	"testing"
 )
 
-// commitAll commits every file as the starting point of a test.
-func commitAll(t *testing.T, r *Repo) {
+// commitEverything commits every file as the starting point of a test.
+func commitEverything(t *testing.T, r *Repo) {
 	t.Helper()
 	sh(t, r.Root, "git", "add", "-A")
 	sh(t, r.Root, "git", "commit", "-qm", "init")
@@ -30,7 +30,7 @@ func hunksOf(t *testing.T, r *Repo, path string) *FileHunks {
 }
 
 // pick selects hunks by index: nil lines means the whole hunk.
-func pick(fh *FileHunks, sel map[int][]int) FileSelection {
+func pickHunks(fh *FileHunks, sel map[int][]int) FileSelection {
 	fs := FileSelection{Path: fh.Path, Hash: fh.Hash}
 	for i, lines := range sel {
 		h := fh.Hunks[i]
@@ -43,7 +43,7 @@ func pick(fh *FileHunks, sel map[int][]int) FileSelection {
 	return fs
 }
 
-func readFile(t *testing.T, r *Repo, path string) string {
+func readWorktreeFile(t *testing.T, r *Repo, path string) string {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join(r.Root, path))
 	if err != nil {
@@ -52,7 +52,7 @@ func readFile(t *testing.T, r *Repo, path string) string {
 	return string(b)
 }
 
-func lines(n int, f string) string {
+func numberedLines(n int, f string) string {
 	var b strings.Builder
 	for i := 1; i <= n; i++ {
 		fmt.Fprintf(&b, f+"\n", i)
@@ -62,9 +62,9 @@ func lines(n int, f string) string {
 
 func TestFileHunksParsesZeroContextDiff(t *testing.T) {
 	r := newRepo(t)
-	write(t, r, "f.txt", lines(20, "line %d"))
-	commitAll(t, r)
-	content := strings.Replace(lines(20, "line %d"), "line 2\n", "line 2 changed\n", 1)
+	write(t, r, "f.txt", numberedLines(20, "line %d"))
+	commitEverything(t, r)
+	content := strings.Replace(numberedLines(20, "line %d"), "line 2\n", "line 2 changed\n", 1)
 	content = strings.Replace(content, "line 10\n", "", 1)
 	content = strings.Replace(content, "line 15\n", "line 15\nnew a\nnew b\n", 1)
 	write(t, r, "f.txt", content)
@@ -93,7 +93,7 @@ func TestFileHunksParsesZeroContextDiff(t *testing.T) {
 func TestFileHunksUntrackedAndBinary(t *testing.T) {
 	r := newRepo(t)
 	write(t, r, "keep.txt", "k\n")
-	commitAll(t, r)
+	commitEverything(t, r)
 	write(t, r, "new.txt", "a\nb\nc")
 	write(t, r, "bin.dat", "a\x00b")
 
@@ -112,10 +112,10 @@ func TestFileHunksUntrackedAndBinary(t *testing.T) {
 
 func TestCommitPartialHunks(t *testing.T) {
 	r := newRepo(t)
-	write(t, r, "f.txt", lines(30, "L%d"))
+	write(t, r, "f.txt", numberedLines(30, "L%d"))
 	write(t, r, "other.txt", "o\n")
-	commitAll(t, r)
-	work := strings.NewReplacer("L2\n", "two\n", "L15\n", "fifteen\n", "L28\n", "").Replace(lines(30, "L%d"))
+	commitEverything(t, r)
+	work := strings.NewReplacer("L2\n", "two\n", "L15\n", "fifteen\n", "L28\n", "").Replace(numberedLines(30, "L%d"))
 	write(t, r, "f.txt", work)
 	write(t, r, "other.txt", "o2\n")
 
@@ -126,17 +126,17 @@ func TestCommitPartialHunks(t *testing.T) {
 	_, err := r.Commit(ctx, CommitOptions{
 		Message: "partial",
 		Paths:   []string{"f.txt", "other.txt"},
-		Partial: []FileSelection{pick(fh, map[int][]int{0: nil, 2: nil})},
+		Partial: []FileSelection{pickHunks(fh, map[int][]int{0: nil, 2: nil})},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := strings.NewReplacer("L2\n", "two\n", "L28\n", "").Replace(lines(30, "L%d"))
+	want := strings.NewReplacer("L2\n", "two\n", "L28\n", "").Replace(numberedLines(30, "L%d"))
 	files := headFiles(t, r)
 	if files["f.txt"] != want || files["other.txt"] != "o2\n" {
 		t.Fatalf("HEAD f.txt = %q", files["f.txt"])
 	}
-	if got := readFile(t, r, "f.txt"); got != work {
+	if got := readWorktreeFile(t, r, "f.txt"); got != work {
 		t.Fatal("working tree lost the uncommitted hunk")
 	}
 	if idx := sh(t, r.Root, "git", "show", ":f.txt"); idx != want {
@@ -154,20 +154,20 @@ func TestCommitPartialHunks(t *testing.T) {
 func TestCommitPartialLines(t *testing.T) {
 	r := newRepo(t)
 	write(t, r, "f.txt", "a\nb\nc\nd\n")
-	commitAll(t, r)
+	commitEverything(t, r)
 	write(t, r, "f.txt", "a\nB\nC\nX\nd\n")
 	fh := hunksOf(t, r, "f.txt")
 	// One hunk: -b -c +B +C +X. Take "-b", "+B" and "+X"; keep c.
 	if len(fh.Hunks) != 1 || len(fh.Hunks[0].Lines) != 5 {
 		t.Fatalf("hunks = %+v", fh.Hunks)
 	}
-	if _, err := r.Commit(ctx, CommitOptions{Message: "lines", Partial: []FileSelection{pick(fh, map[int][]int{0: {0, 2, 4}})}}); err != nil {
+	if _, err := r.Commit(ctx, CommitOptions{Message: "lines", Partial: []FileSelection{pickHunks(fh, map[int][]int{0: {0, 2, 4}})}}); err != nil {
 		t.Fatal(err)
 	}
 	if got := headFiles(t, r)["f.txt"]; got != "a\nc\nB\nX\nd\n" {
 		t.Fatalf("HEAD = %q", got)
 	}
-	if got := readFile(t, r, "f.txt"); got != "a\nB\nC\nX\nd\n" {
+	if got := readWorktreeFile(t, r, "f.txt"); got != "a\nB\nC\nX\nd\n" {
 		t.Fatalf("worktree = %q", got)
 	}
 }
@@ -175,16 +175,16 @@ func TestCommitPartialLines(t *testing.T) {
 func TestCommitPartialNewAndDeletedFiles(t *testing.T) {
 	r := newRepo(t)
 	write(t, r, "gone.txt", "1\n2\n3\n")
-	commitAll(t, r)
+	commitEverything(t, r)
 	os.Remove(filepath.Join(r.Root, "gone.txt"))
 	write(t, r, "new.txt", "n1\nn2\nn3\nn4\n")
 	write(t, r, "staged.txt", "s1\ns2\n")
 	sh(t, r.Root, "git", "add", "staged.txt")
 
 	sel := []FileSelection{
-		pick(hunksOf(t, r, "gone.txt"), map[int][]int{0: {1}}),   // delete only "2"
-		pick(hunksOf(t, r, "new.txt"), map[int][]int{0: {0, 2}}), // add n1, n3
-		pick(hunksOf(t, r, "staged.txt"), map[int][]int{0: {1}}), // add s2
+		pickHunks(hunksOf(t, r, "gone.txt"), map[int][]int{0: {1}}),   // delete only "2"
+		pickHunks(hunksOf(t, r, "new.txt"), map[int][]int{0: {0, 2}}), // add n1, n3
+		pickHunks(hunksOf(t, r, "staged.txt"), map[int][]int{0: {1}}), // add s2
 	}
 	if _, err := r.Commit(ctx, CommitOptions{Message: "partial files", Partial: sel}); err != nil {
 		t.Fatal(err)
@@ -197,7 +197,7 @@ func TestCommitPartialNewAndDeletedFiles(t *testing.T) {
 	if st["gone.txt"].Status != StatusDeleted || st["new.txt"].Status != StatusModified || st["staged.txt"].Status != StatusModified {
 		t.Fatalf("status = %+v", st)
 	}
-	if readFile(t, r, "new.txt") != "n1\nn2\nn3\nn4\n" {
+	if readWorktreeFile(t, r, "new.txt") != "n1\nn2\nn3\nn4\n" {
 		t.Fatal("new.txt working copy changed")
 	}
 }
@@ -206,7 +206,7 @@ func TestCommitPartialInitialCommit(t *testing.T) {
 	r := newRepo(t)
 	write(t, r, "a.txt", "1\n2\n")
 	fh := hunksOf(t, r, "a.txt")
-	if _, err := r.Commit(ctx, CommitOptions{Message: "first", Partial: []FileSelection{pick(fh, map[int][]int{0: {1}})}}); err != nil {
+	if _, err := r.Commit(ctx, CommitOptions{Message: "first", Partial: []FileSelection{pickHunks(fh, map[int][]int{0: {1}})}}); err != nil {
 		t.Fatal(err)
 	}
 	if got := headFiles(t, r)["a.txt"]; got != "2\n" {
@@ -217,11 +217,11 @@ func TestCommitPartialInitialCommit(t *testing.T) {
 func TestCommitPartialRefusesStaleSelection(t *testing.T) {
 	r := newRepo(t)
 	write(t, r, "f.txt", "a\nb\n")
-	commitAll(t, r)
+	commitEverything(t, r)
 	write(t, r, "f.txt", "A\nb\n")
 	fh := hunksOf(t, r, "f.txt")
 	write(t, r, "f.txt", "A\nB\n")
-	_, err := r.Commit(ctx, CommitOptions{Message: "stale", Partial: []FileSelection{pick(fh, map[int][]int{0: nil})}})
+	_, err := r.Commit(ctx, CommitOptions{Message: "stale", Partial: []FileSelection{pickHunks(fh, map[int][]int{0: nil})}})
 	if !errors.Is(err, ErrDiffChanged) {
 		t.Fatalf("stale selection: err = %v", err)
 	}
@@ -268,7 +268,7 @@ func TestPatchSelectionsExhaustively(t *testing.T) {
 			r := newRepo(t)
 			write(t, r, "keep", "k\n")
 			write(t, r, "f", tc.head)
-			commitAll(t, r)
+			commitEverything(t, r)
 			write(t, r, "f", tc.work)
 			fh := hunksOf(t, r, "f")
 			type ref struct{ h, l int }
@@ -290,7 +290,7 @@ func TestPatchSelectionsExhaustively(t *testing.T) {
 						sel[rf.h] = append(sel[rf.h], rf.l)
 					}
 				}
-				fs := pick(fh, sel)
+				fs := pickHunks(fh, sel)
 				wantFwd, wantRev := expectSelection(fh, tc.head, tc.work, func(h, l int) bool { return selected[ref{h, l}] })
 
 				// Forward: HEAD plus the selection, built in a temporary index.
@@ -331,7 +331,7 @@ func TestPatchSelectionsExhaustively(t *testing.T) {
 					if _, err := r.gitWith(ctx, nil, rpatch, "apply", "-R", "--unidiff-zero", "-"); err != nil {
 						t.Fatalf("mask %b: reverse patch failed: %v\n%s", mask, err, rpatch)
 					}
-					got = readFile(t, r, "f")
+					got = readWorktreeFile(t, r, "f")
 					write(t, r, "f", tc.work)
 				}
 				if got != wantRev {
@@ -419,7 +419,7 @@ func TestRollbackPaths(t *testing.T) {
 	write(t, r, "mod.txt", "1\n")
 	write(t, r, "del.txt", "d\n")
 	write(t, r, "old.txt", "rename me\nwith enough content to detect\n")
-	commitAll(t, r)
+	commitEverything(t, r)
 	write(t, r, "mod.txt", "2\n")
 	sh(t, r.Root, "git", "add", "mod.txt")
 	write(t, r, "mod.txt", "3\n")
@@ -430,14 +430,14 @@ func TestRollbackPaths(t *testing.T) {
 	sh(t, r.Root, "git", "add", "added.txt", "added2.txt")
 	write(t, r, "dir/untracked.txt", "u\n")
 
-	if err := r.Rollback(ctx, []string{"mod.txt", "del.txt", "moved.txt", "added.txt", "dir/untracked.txt"}, false); err != nil {
+	if err := r.RollbackPaths(ctx, []string{"mod.txt", "del.txt", "moved.txt", "added.txt", "dir/untracked.txt"}, false); err != nil {
 		t.Fatal(err)
 	}
 	st := statusMap(t, r)
 	if len(st) != 2 || st["added.txt"].Status != StatusUntracked || st["added2.txt"].Status != StatusAdded {
 		t.Fatalf("status after rollback: %+v", st)
 	}
-	if readFile(t, r, "mod.txt") != "1\n" || readFile(t, r, "del.txt") != "d\n" || readFile(t, r, "old.txt") == "" {
+	if readWorktreeFile(t, r, "mod.txt") != "1\n" || readWorktreeFile(t, r, "del.txt") != "d\n" || readWorktreeFile(t, r, "old.txt") == "" {
 		t.Fatal("files not restored")
 	}
 	if _, err := os.Stat(filepath.Join(r.Root, "dir")); !os.IsNotExist(err) {
@@ -447,7 +447,7 @@ func TestRollbackPaths(t *testing.T) {
 		t.Fatal("renamed file not moved back")
 	}
 	// deleteAdded removes the file too.
-	if err := r.Rollback(ctx, []string{"added2.txt"}, true); err != nil {
+	if err := r.RollbackPaths(ctx, []string{"added2.txt"}, true); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(r.Root, "added2.txt")); !os.IsNotExist(err) {
@@ -458,7 +458,7 @@ func TestRollbackPaths(t *testing.T) {
 func TestRollbackRefusesConflicts(t *testing.T) {
 	r := newRepo(t)
 	write(t, r, "f.txt", "base\n")
-	commitAll(t, r)
+	commitEverything(t, r)
 	sh(t, r.Root, "git", "checkout", "-qb", "other")
 	write(t, r, "f.txt", "other\n")
 	sh(t, r.Root, "git", "commit", "-qam", "other")
@@ -467,7 +467,7 @@ func TestRollbackRefusesConflicts(t *testing.T) {
 	sh(t, r.Root, "git", "commit", "-qam", "main")
 	cmd := []string{"merge", "-q", "other"}
 	_ = gitIgnoringErr(r, cmd...)
-	if err := r.Rollback(ctx, []string{"f.txt"}, false); err == nil {
+	if err := r.RollbackPaths(ctx, []string{"f.txt"}, false); err == nil {
 		t.Fatal("rollback of a conflicted file accepted")
 	}
 }
@@ -480,17 +480,17 @@ func gitIgnoringErr(r *Repo, args ...string) error {
 
 func TestRollbackHunksAndLines(t *testing.T) {
 	r := newRepo(t)
-	write(t, r, "f.txt", lines(20, "L%d"))
-	commitAll(t, r)
-	work := strings.NewReplacer("L3\n", "three\n", "L12\n", "twelve\n").Replace(lines(20, "L%d"))
+	write(t, r, "f.txt", numberedLines(20, "L%d"))
+	commitEverything(t, r)
+	work := strings.NewReplacer("L3\n", "three\n", "L12\n", "twelve\n").Replace(numberedLines(20, "L%d"))
 	write(t, r, "f.txt", work)
 	sh(t, r.Root, "git", "add", "f.txt")
 
 	fh := hunksOf(t, r, "f.txt")
-	if err := r.RollbackHunks(ctx, pick(fh, map[int][]int{1: nil})); err != nil {
+	if err := r.RollbackHunks(ctx, pickHunks(fh, map[int][]int{1: nil})); err != nil {
 		t.Fatal(err)
 	}
-	if got := readFile(t, r, "f.txt"); got != strings.Replace(lines(20, "L%d"), "L3\n", "three\n", 1) {
+	if got := readWorktreeFile(t, r, "f.txt"); got != strings.Replace(numberedLines(20, "L%d"), "L3\n", "three\n", 1) {
 		t.Fatalf("after hunk rollback: %q", got)
 	}
 	if idx := sh(t, r.Root, "git", "show", ":f.txt"); idx != work {
@@ -499,30 +499,30 @@ func TestRollbackHunksAndLines(t *testing.T) {
 
 	// Lines: of "-3 +three", roll back only the removal: 3 comes back, three stays.
 	fh = hunksOf(t, r, "f.txt")
-	if err := r.RollbackHunks(ctx, pick(fh, map[int][]int{0: {0}})); err != nil {
+	if err := r.RollbackHunks(ctx, pickHunks(fh, map[int][]int{0: {0}})); err != nil {
 		t.Fatal(err)
 	}
-	if got := readFile(t, r, "f.txt"); got != strings.Replace(lines(20, "L%d"), "L3\n", "L3\nthree\n", 1) {
+	if got := readWorktreeFile(t, r, "f.txt"); got != strings.Replace(numberedLines(20, "L%d"), "L3\n", "L3\nthree\n", 1) {
 		t.Fatalf("after line rollback: %q", got)
 	}
 
 	// Stale selections are refused.
-	if err := r.RollbackHunks(ctx, pick(fh, map[int][]int{0: nil})); !errors.Is(err, ErrDiffChanged) {
+	if err := r.RollbackHunks(ctx, pickHunks(fh, map[int][]int{0: nil})); !errors.Is(err, ErrDiffChanged) {
 		t.Fatalf("stale rollback: %v", err)
 	}
 }
 
 func TestRollbackRange(t *testing.T) {
 	r := newRepo(t)
-	write(t, r, "f.txt", lines(20, "L%d"))
-	commitAll(t, r)
-	write(t, r, "f.txt", strings.NewReplacer("L3\n", "", "L12\n", "twelve\nmore\n").Replace(lines(20, "L%d")))
+	write(t, r, "f.txt", numberedLines(20, "L%d"))
+	commitEverything(t, r)
+	write(t, r, "f.txt", strings.NewReplacer("L3\n", "", "L12\n", "twelve\nmore\n").Replace(numberedLines(20, "L%d")))
 
 	// Exact numbers of the second hunk: -12 +11,2.
 	if err := r.RollbackRange(ctx, "f.txt", 12, 1, 11, 2); err != nil {
 		t.Fatal(err)
 	}
-	if got := readFile(t, r, "f.txt"); got != strings.Replace(lines(20, "L%d"), "L3\n", "", 1) {
+	if got := readWorktreeFile(t, r, "f.txt"); got != strings.Replace(numberedLines(20, "L%d"), "L3\n", "", 1) {
 		t.Fatalf("after range rollback: %q", got)
 	}
 	// Overlap: the deletion after line 2.
@@ -540,18 +540,18 @@ func TestRollbackRange(t *testing.T) {
 func TestRollbackWholeNewFileByHunks(t *testing.T) {
 	r := newRepo(t)
 	write(t, r, "k", "k\n")
-	commitAll(t, r)
+	commitEverything(t, r)
 	write(t, r, "new.txt", "a\nb\n")
 	fh := hunksOf(t, r, "new.txt")
 	// Part of it: the file stays, shorter.
-	if err := r.RollbackHunks(ctx, pick(fh, map[int][]int{0: {0}})); err != nil {
+	if err := r.RollbackHunks(ctx, pickHunks(fh, map[int][]int{0: {0}})); err != nil {
 		t.Fatal(err)
 	}
-	if readFile(t, r, "new.txt") != "b\n" {
+	if readWorktreeFile(t, r, "new.txt") != "b\n" {
 		t.Fatal("partial rollback of a new file")
 	}
 	fh = hunksOf(t, r, "new.txt")
-	if err := r.RollbackHunks(ctx, pick(fh, map[int][]int{0: nil})); err != nil {
+	if err := r.RollbackHunks(ctx, pickHunks(fh, map[int][]int{0: nil})); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(r.Root, "new.txt")); !os.IsNotExist(err) {
@@ -563,26 +563,26 @@ func TestCreatePatchAppliesBack(t *testing.T) {
 	r := newRepo(t)
 	write(t, r, "f.txt", "a\nb\nc\n")
 	write(t, r, "bin.dat", "x\x00y")
-	commitAll(t, r)
+	commitEverything(t, r)
 	write(t, r, "f.txt", "A\nb\nC\n")
 	write(t, r, "bin.dat", "x\x00z")
 	write(t, r, "new.txt", "n\n")
 
 	fh := hunksOf(t, r, "f.txt")
-	patch, err := r.CreatePatch(ctx, []string{"bin.dat", "new.txt"}, []FileSelection{pick(fh, map[int][]int{1: nil})})
+	patch, err := r.SelectionPatch(ctx, []string{"bin.dat", "new.txt"}, []FileSelection{pickHunks(fh, map[int][]int{1: nil})})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(patch), "GIT binary patch") || !strings.Contains(string(patch), "+C") || strings.Contains(string(patch), "+A") {
 		t.Fatalf("patch = %s", patch)
 	}
-	if err := r.Rollback(ctx, []string{"f.txt", "bin.dat", "new.txt"}, true); err != nil {
+	if err := r.RollbackPaths(ctx, []string{"f.txt", "bin.dat", "new.txt"}, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.ApplyPatch(ctx, patch, ApplyOptions{}); err != nil {
+	if err := r.ApplyWorktreePatch(ctx, patch, WorktreeApplyOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	if readFile(t, r, "f.txt") != "a\nb\nC\n" || readFile(t, r, "bin.dat") != "x\x00z" || readFile(t, r, "new.txt") != "n\n" {
+	if readWorktreeFile(t, r, "f.txt") != "a\nb\nC\n" || readWorktreeFile(t, r, "bin.dat") != "x\x00z" || readWorktreeFile(t, r, "new.txt") != "n\n" {
 		t.Fatal("patch did not reproduce the selection")
 	}
 }
@@ -592,21 +592,21 @@ func TestFilePatchesRoundTrip(t *testing.T) {
 	write(t, r, "mod.txt", "1\n")
 	write(t, r, "del.txt", "d\n")
 	write(t, r, "bin.dat", "\x00\x01")
-	commitAll(t, r)
+	commitEverything(t, r)
 	write(t, r, "mod.txt", "2\n")
 	os.Remove(filepath.Join(r.Root, "del.txt"))
 	write(t, r, "bin.dat", "\x00\x02")
 	write(t, r, "new dir/new.txt", "n\n")
 
 	paths := []string{"mod.txt", "del.txt", "bin.dat", "new dir/new.txt", "unchanged.txt"}
-	patches, err := r.FilePatches(ctx, paths)
+	patches, err := r.ChangePatches(ctx, paths)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(patches) != 4 {
 		t.Fatalf("got %d patches", len(patches))
 	}
-	base := r.HeadOid(ctx)
+	base := r.HeadOidOrEmpty(ctx)
 	var all []byte
 	for _, p := range patches {
 		all = append(all, p.Patch...)
@@ -629,24 +629,24 @@ func TestFilePatchesRoundTrip(t *testing.T) {
 			}
 		}
 	}
-	if err := r.Rollback(ctx, paths, true); err != nil {
+	if err := r.RollbackPaths(ctx, paths, true); err != nil {
 		t.Fatal(err)
 	}
 	if len(statusMap(t, r)) != 0 {
 		t.Fatal("rollback left changes")
 	}
-	if err := r.ApplyPatch(ctx, all, ApplyOptions{Check: true}); err != nil {
+	if err := r.ApplyWorktreePatch(ctx, all, WorktreeApplyOptions{Check: true}); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.ApplyPatch(ctx, all, ApplyOptions{}); err != nil {
+	if err := r.ApplyWorktreePatch(ctx, all, WorktreeApplyOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	st := statusMap(t, r)
-	if len(st) != 4 || readFile(t, r, "bin.dat") != "\x00\x02" || readFile(t, r, "new dir/new.txt") != "n\n" {
+	if len(st) != 4 || readWorktreeFile(t, r, "bin.dat") != "\x00\x02" || readWorktreeFile(t, r, "new dir/new.txt") != "n\n" {
 		t.Fatalf("status after re-applying: %+v", st)
 	}
 	// Applying again fails and changes nothing.
-	if err := r.ApplyPatch(ctx, all, ApplyOptions{}); err == nil {
+	if err := r.ApplyWorktreePatch(ctx, all, WorktreeApplyOptions{}); err == nil {
 		t.Fatal("applying twice succeeded")
 	}
 }
@@ -654,17 +654,17 @@ func TestFilePatchesRoundTrip(t *testing.T) {
 func TestAddIgnoreDeleteAndMessages(t *testing.T) {
 	r := newRepo(t)
 	write(t, r, "a.txt", "a\n")
-	commitAll(t, r)
+	commitEverything(t, r)
 	sh(t, r.Root, "git", "commit", "-q", "--allow-empty", "-m", "second\n\nbody")
 	sh(t, r.Root, "git", "commit", "-q", "--allow-empty", "-m", "init")
 
-	msgs, err := r.RecentMessages(ctx, 10)
+	msgs, err := r.RecentCommitMessages(ctx, 10)
 	if err != nil || len(msgs) != 2 || msgs[0] != "init" || msgs[1] != "second\n\nbody" {
 		t.Fatalf("messages = %q, %v", msgs, err)
 	}
 
 	write(t, r, "new.txt", "n\n")
-	if err := r.Add(ctx, []string{"new.txt"}); err != nil {
+	if err := r.AddPaths(ctx, []string{"new.txt"}); err != nil {
 		t.Fatal(err)
 	}
 	if st := statusMap(t, r); st["new.txt"].Status != StatusAdded {
@@ -674,10 +674,10 @@ func TestAddIgnoreDeleteAndMessages(t *testing.T) {
 	write(t, r, "build/out.bin", "x")
 	write(t, r, "weird #[name]*.txt", "x")
 	write(t, r, "keep #[name]x.txt", "x")
-	if err := r.Ignore([]string{"build/", "weird #[name]*.txt"}); err != nil {
+	if err := r.IgnorePaths([]string{"build/", "weird #[name]*.txt"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.Ignore([]string{"build/"}); err != nil {
+	if err := r.IgnorePaths([]string{"build/"}); err != nil {
 		t.Fatal(err)
 	}
 	st := statusMap(t, r)
@@ -690,17 +690,17 @@ func TestAddIgnoreDeleteAndMessages(t *testing.T) {
 	if _, ok := st["keep #[name]x.txt"]; !ok {
 		t.Error("pattern matched more than the file")
 	}
-	if strings.Count(readFile(t, r, ".gitignore"), "/build/") != 1 {
+	if strings.Count(readWorktreeFile(t, r, ".gitignore"), "/build/") != 1 {
 		t.Error("duplicate .gitignore entry")
 	}
 
-	if err := r.DeleteFiles([]string{"a.txt"}); err != nil {
+	if err := r.DeleteWorktreeFiles([]string{"a.txt"}); err != nil {
 		t.Fatal(err)
 	}
 	if st := statusMap(t, r); st["a.txt"].Status != StatusDeleted {
 		t.Fatalf("after delete: %+v", st)
 	}
-	if err := r.DeleteFiles([]string{"../outside"}); err == nil {
+	if err := r.DeleteWorktreeFiles([]string{"../outside"}); err == nil {
 		t.Fatal("deleting outside the repository accepted")
 	}
 }

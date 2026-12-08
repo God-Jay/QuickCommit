@@ -75,14 +75,14 @@ func (s *ChangesService) changed(r *git.Repo) {
 	emit(EventRepoChanged, RepoEvent{Root: r.Root})
 }
 
-// Rollback reverts files to HEAD (see git.Repo.Rollback).
+// Rollback reverts files to HEAD (see git.Repo.RollbackPaths).
 func (s *ChangesService) Rollback(ctx context.Context, root string, paths []string, deleteAdded bool) error {
 	r, err := s.core.Repo(ctx, root)
 	if err != nil {
 		return err
 	}
 	defer s.changed(r)
-	return r.Rollback(ctx, paths, deleteAdded)
+	return r.RollbackPaths(ctx, paths, deleteAdded)
 }
 
 // RollbackLines reverts the selected hunks and lines of one file.
@@ -112,27 +112,27 @@ func (s *ChangesService) AddToVCS(ctx context.Context, root string, paths []stri
 	if err != nil {
 		return err
 	}
-	return r.Add(ctx, paths)
+	return r.AddPaths(ctx, paths)
 }
 
-// Ignore appends paths (directories ending in "/") to the root .gitignore.
+// IgnorePaths appends paths (directories ending in "/") to the root .gitignore.
 func (s *ChangesService) Ignore(ctx context.Context, root string, paths []string) error {
 	r, err := s.core.Repo(ctx, root)
 	if err != nil {
 		return err
 	}
 	defer s.changed(r)
-	return r.Ignore(paths)
+	return r.IgnorePaths(paths)
 }
 
-// DeleteFiles deletes working-tree files.
+// DeleteWorktreeFiles deletes working-tree files.
 func (s *ChangesService) DeleteFiles(ctx context.Context, root string, paths []string) error {
 	r, err := s.core.Repo(ctx, root)
 	if err != nil {
 		return err
 	}
 	defer s.changed(r)
-	return r.DeleteFiles(paths)
+	return r.DeleteWorktreeFiles(paths)
 }
 
 // CreatePatch returns a patch of the selected files and lines against HEAD.
@@ -141,7 +141,7 @@ func (s *ChangesService) CreatePatch(ctx context.Context, root string, paths []s
 	if err != nil {
 		return "", err
 	}
-	b, err := r.CreatePatch(ctx, paths, partial)
+	b, err := r.SelectionPatch(ctx, paths, partial)
 	return string(b), err
 }
 
@@ -173,7 +173,7 @@ func (s *ChangesService) CommitMessages(ctx context.Context, root string) ([]str
 	if err != nil {
 		return nil, err
 	}
-	log, _ := r.RecentMessages(ctx, 30)
+	log, _ := r.RecentCommitMessages(ctx, 30)
 	return changes.MergeMessages(changes.Messages(r.GitDir), log), nil
 }
 

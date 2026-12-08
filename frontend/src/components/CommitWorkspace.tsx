@@ -597,7 +597,7 @@ export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted
     const onKey = (e: KeyboardEvent) => {
       if (document.querySelector(".dialog-backdrop")) return;
       const mod = isMac ? e.metaKey : e.ctrlKey;
-      if (mod && e.key === "Enter" && !e.altKey && !e.shiftKey) {
+      if (mod && e.key === "Enter" && !e.altKey && !e.shiftKey && tab === "changes") {
         e.preventDefault();
         commitRef.current(false);
       } else if (e.key === "Escape" && mode === "dialog") {

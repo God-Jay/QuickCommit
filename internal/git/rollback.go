@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// Rollback reverts the given changed paths to HEAD.
+// RollbackPaths reverts the given changed paths to HEAD.
 //
 //   - modified and deleted files are restored from HEAD (index included);
 //   - a renamed file is moved back: the old path is restored and the new one
@@ -21,7 +21,7 @@ import (
 //
 // Paths that no longer differ from HEAD are skipped. Conflicted files and
 // submodules are refused before anything is changed.
-func (r *Repo) Rollback(ctx context.Context, paths []string, deleteAdded bool) error {
+func (r *Repo) RollbackPaths(ctx context.Context, paths []string, deleteAdded bool) error {
 	changes, err := r.Status(ctx)
 	if err != nil {
 		return err
@@ -71,11 +71,11 @@ func (r *Repo) Rollback(ctx context.Context, paths []string, deleteAdded bool) e
 			return err
 		}
 	}
-	return r.removeFiles(remove)
+	return r.removeWorktreeFiles(remove)
 }
 
-// removeFiles deletes working-tree files (never directories with content).
-func (r *Repo) removeFiles(paths []string) error {
+// removeWorktreeFiles deletes working-tree files (never directories with content).
+func (r *Repo) removeWorktreeFiles(paths []string) error {
 	var errs []error
 	for _, p := range paths {
 		if !filepath.IsLocal(filepath.FromSlash(p)) {
@@ -102,10 +102,10 @@ func (r *Repo) pruneEmptyDirs(dir string) {
 	}
 }
 
-// DeleteFiles deletes files from the working tree. Tracked files then show
+// DeleteWorktreeFiles deletes files from the working tree. Tracked files then show
 // up as deleted; nothing is staged.
-func (r *Repo) DeleteFiles(paths []string) error {
-	return r.removeFiles(paths)
+func (r *Repo) DeleteWorktreeFiles(paths []string) error {
+	return r.removeWorktreeFiles(paths)
 }
 
 // RollbackHunks reverts the selected hunks and lines of one file in the
@@ -127,7 +127,7 @@ func (r *Repo) RollbackHunks(ctx context.Context, sel FileSelection) error {
 		return nil
 	}
 	if full && c.Status != StatusModified {
-		return r.Rollback(ctx, []string{c.Path}, true)
+		return r.RollbackPaths(ctx, []string{c.Path}, true)
 	}
 	if c.Status == StatusDeleted {
 		return errors.New("a deleted file can only be restored as a whole")
@@ -211,8 +211,8 @@ func (r *Repo) freshHunks(ctx context.Context, path string) (Change, *FileHunks,
 	return Change{}, nil, fmt.Errorf("%s has no changes any more", path)
 }
 
-// Add stages paths in the real index (Add to VCS).
-func (r *Repo) Add(ctx context.Context, paths []string) error {
+// AddPaths stages paths in the real index (Add to VCS).
+func (r *Repo) AddPaths(ctx context.Context, paths []string) error {
 	if len(paths) == 0 {
 		return nil
 	}
@@ -220,9 +220,9 @@ func (r *Repo) Add(ctx context.Context, paths []string) error {
 	return err
 }
 
-// Ignore appends the paths to the repository's top-level .gitignore, each
+// IgnorePaths appends the paths to the repository's top-level .gitignore, each
 // as an exact, anchored pattern. Directories are given with a trailing "/".
-func (r *Repo) Ignore(paths []string) error {
+func (r *Repo) IgnorePaths(paths []string) error {
 	if len(paths) == 0 {
 		return nil
 	}
@@ -246,7 +246,7 @@ func (r *Repo) Ignore(paths []string) error {
 		if clean == "" || !filepath.IsLocal(filepath.FromSlash(clean)) {
 			return fmt.Errorf("cannot ignore %q", p)
 		}
-		pat := "/" + IgnorePattern(clean)
+		pat := "/" + GitignorePattern(clean)
 		if dir {
 			pat += "/"
 		}
@@ -272,8 +272,8 @@ func (r *Repo) Ignore(paths []string) error {
 	return f.Close()
 }
 
-// IgnorePattern escapes a path so .gitignore matches it literally.
-func IgnorePattern(path string) string {
+// GitignorePattern escapes a path so .gitignore matches it literally.
+func GitignorePattern(path string) string {
 	var b strings.Builder
 	for i, ch := range path {
 		switch ch {
@@ -294,9 +294,9 @@ func IgnorePattern(path string) string {
 	return s
 }
 
-// RecentMessages returns the full messages of the newest commits on HEAD,
+// RecentCommitMessages returns the full messages of the newest commits on HEAD,
 // newest first, without duplicates.
-func (r *Repo) RecentMessages(ctx context.Context, n int) ([]string, error) {
+func (r *Repo) RecentCommitMessages(ctx context.Context, n int) ([]string, error) {
 	if !r.HasHead(ctx) {
 		return nil, nil
 	}

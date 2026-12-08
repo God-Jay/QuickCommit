@@ -95,7 +95,7 @@ type ShelveOptions struct {
 // rolled back; when the rollback fails the entry is kept and the error
 // returned with it.
 func Shelve(ctx context.Context, r *git.Repo, o ShelveOptions) (*Shelf, error) {
-	patches, err := r.FilePatches(ctx, o.Paths)
+	patches, err := r.ChangePatches(ctx, o.Paths)
 	if err != nil {
 		return nil, err
 	}
@@ -106,7 +106,7 @@ func Shelve(ctx context.Context, r *git.Repo, o ShelveOptions) (*Shelf, error) {
 	if name == "" {
 		name = "Shelved changes"
 	}
-	s := &Shelf{ID: time.Now().UTC().Format("20060102-150405") + "-" + newID()[:6], Name: name, Date: time.Now(), Base: r.HeadOid(ctx), Changelist: o.Changelist}
+	s := &Shelf{ID: time.Now().UTC().Format("20060102-150405") + "-" + newID()[:6], Name: name, Date: time.Now(), Base: r.HeadOidOrEmpty(ctx), Changelist: o.Changelist}
 
 	mu := lockFor(r.GitDir)
 	mu.Lock()
@@ -134,7 +134,7 @@ func Shelve(ctx context.Context, r *git.Repo, o ShelveOptions) (*Shelf, error) {
 		os.RemoveAll(tmp)
 		return nil, err
 	}
-	if err := r.Rollback(ctx, paths, true); err != nil {
+	if err := r.RollbackPaths(ctx, paths, true); err != nil {
 		return s, fmt.Errorf("the changes were shelved, but rolling them back failed: %w", err)
 	}
 	return s, nil
@@ -189,12 +189,12 @@ func Unshelve(ctx context.Context, r *git.Repo, id string, paths []string) ([]st
 	if len(applied) == 0 {
 		return nil, errors.New("no such files in the shelf")
 	}
-	if err := r.ApplyPatch(ctx, patch.Bytes(), git.ApplyOptions{}); err != nil {
+	if err := r.ApplyWorktreePatch(ctx, patch.Bytes(), git.WorktreeApplyOptions{}); err != nil {
 		return nil, fmt.Errorf("the shelved changes do not apply to the working tree; the shelf is kept: %w", err)
 	}
 	var warn error
 	if len(toAdd) > 0 {
-		if err := r.Add(ctx, toAdd); err != nil {
+		if err := r.AddPaths(ctx, toAdd); err != nil {
 			warn = fmt.Errorf("unshelved, but adding new files to git failed: %w", err)
 		}
 	}

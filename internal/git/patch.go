@@ -8,16 +8,16 @@ import (
 	"strings"
 )
 
-// FilePatch is one changed file as a binary-safe patch against HEAD.
-type FilePatch struct {
+// ChangePatch is one changed file as a binary-safe patch against HEAD.
+type ChangePatch struct {
 	Change Change
 	Patch  []byte
 }
 
-// FilePatches returns a `git diff --binary` patch per changed path, against
+// ChangePatches returns a `git diff --binary` patch per changed path, against
 // HEAD, untracked files included. Paths without changes are skipped;
 // conflicted files and submodules are refused.
-func (r *Repo) FilePatches(ctx context.Context, paths []string) ([]FilePatch, error) {
+func (r *Repo) ChangePatches(ctx context.Context, paths []string) ([]ChangePatch, error) {
 	changes, err := r.Status(ctx)
 	if err != nil {
 		return nil, err
@@ -46,14 +46,14 @@ func (r *Repo) FilePatches(ctx context.Context, paths []string) ([]FilePatch, er
 		}
 		picked = append(picked, c)
 	}
-	base, err := r.baseRev(ctx)
+	base, err := r.changesBase(ctx)
 	if err != nil {
 		return nil, err
 	}
-	var out []FilePatch
+	var out []ChangePatch
 	err = r.withIntentToAdd(ctx, untracked, func(env []string) error {
 		for _, c := range picked {
-			args := diffArgs("--binary", "-M", "-U3", "--full-index", base, "--")
+			args := hunkDiffArgs("--binary", "-M", "-U3", "--full-index", base, "--")
 			args = append(args, c.pathspecs()...)
 			patch, err := r.gitWith(ctx, env, nil, args...)
 			if err != nil {
@@ -62,22 +62,22 @@ func (r *Repo) FilePatches(ctx context.Context, paths []string) ([]FilePatch, er
 			if len(bytes.TrimSpace(patch)) == 0 {
 				continue
 			}
-			out = append(out, FilePatch{Change: c, Patch: patch})
+			out = append(out, ChangePatch{Change: c, Patch: patch})
 		}
 		return nil
 	})
 	return out, err
 }
 
-// ApplyOptions picks how ApplyPatch applies a patch.
-type ApplyOptions struct {
+// WorktreeApplyOptions picks how ApplyWorktreePatch applies a patch.
+type WorktreeApplyOptions struct {
 	Reverse bool // undo the patch
 	Check   bool // only test whether it applies
 }
 
-// ApplyPatch applies a patch to the working tree (not the index). It is all
+// ApplyWorktreePatch applies a patch to the working tree (not the index). It is all
 // or nothing: when any file fails, nothing is changed.
-func (r *Repo) ApplyPatch(ctx context.Context, patch []byte, o ApplyOptions) error {
+func (r *Repo) ApplyWorktreePatch(ctx context.Context, patch []byte, o WorktreeApplyOptions) error {
 	args := []string{"apply", "--whitespace=nowarn"}
 	if o.Reverse {
 		args = append(args, "-R")
@@ -158,8 +158,8 @@ func (r *Repo) PatchedContent(ctx context.Context, base string, patch []byte, c 
 	return d, nil
 }
 
-// HeadOid returns the commit HEAD points at, or "" on an unborn branch.
-func (r *Repo) HeadOid(ctx context.Context) string {
+// HeadOidOrEmpty returns the commit HEAD points at, or "" on an unborn branch.
+func (r *Repo) HeadOidOrEmpty(ctx context.Context) string {
 	out, err := r.Git(ctx, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
 	if err != nil {
 		return ""

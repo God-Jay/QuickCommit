@@ -68,8 +68,8 @@ type FileSelection struct {
 // ErrDiffChanged means a selection no longer matches the file.
 var ErrDiffChanged = errors.New("changed since its diff was shown; refresh and check the selection again")
 
-// emptyTree returns the id of the empty tree, the base of an unborn branch.
-func (r *Repo) emptyTree(ctx context.Context) (string, error) {
+// emptyTreeID returns the id of the empty tree, the base of an unborn branch.
+func (r *Repo) emptyTreeID(ctx context.Context) (string, error) {
 	out, err := r.gitWith(ctx, nil, []byte{}, "hash-object", "-t", "tree", "--stdin")
 	if err != nil {
 		return "", err
@@ -77,17 +77,17 @@ func (r *Repo) emptyTree(ctx context.Context) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
-// baseRev is HEAD, or the empty tree on an unborn branch.
-func (r *Repo) baseRev(ctx context.Context) (string, error) {
+// changesBase is HEAD, or the empty tree on an unborn branch.
+func (r *Repo) changesBase(ctx context.Context) (string, error) {
 	if r.HasHead(ctx) {
 		return "HEAD", nil
 	}
-	return r.emptyTree(ctx)
+	return r.emptyTreeID(ctx)
 }
 
-// diffArgs are the flags that make `git diff` output independent of the
+// hunkDiffArgs are the flags that make `git diff` output independent of the
 // user's diff configuration, which would otherwise change what we parse.
-func diffArgs(extra ...string) []string {
+func hunkDiffArgs(extra ...string) []string {
 	args := []string{"--no-optional-locks", "-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative",
 		"--src-prefix=a/", "--dst-prefix=b/", "--ignore-submodules=none"}
 	return append(args, extra...)
@@ -132,7 +132,7 @@ func (r *Repo) FileHunks(ctx context.Context, c Change) (*FileHunks, error) {
 	if c.Submodule || c.Status == StatusConflict || c.Status == StatusRenamed {
 		return fh, nil
 	}
-	base, err := r.baseRev(ctx)
+	base, err := r.changesBase(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -143,7 +143,7 @@ func (r *Repo) FileHunks(ctx context.Context, c Change) (*FileHunks, error) {
 	var out []byte
 	err = r.withIntentToAdd(ctx, untracked, func(env []string) error {
 		var err error
-		out, err = r.gitWith(ctx, env, nil, diffArgs("-U0", "--no-renames", base, "--", c.Path)...)
+		out, err = r.gitWith(ctx, env, nil, hunkDiffArgs("-U0", "--no-renames", base, "--", c.Path)...)
 		return err
 	})
 	if err != nil {
@@ -161,11 +161,11 @@ func (r *Repo) FileHunks(ctx context.Context, c Change) (*FileHunks, error) {
 		return fh, nil
 	}
 	fh.Hunks = hunks
-	fh.Selectable = len(hunks) > 0 && !hasHeader(header, "old mode ") && !hasHeader(header, "new mode ")
+	fh.Selectable = len(hunks) > 0 && !hunkHeaderHas(header, "old mode ") && !hunkHeaderHas(header, "new mode ")
 	return fh, nil
 }
 
-func hasHeader(header []string, prefix string) bool {
+func hunkHeaderHas(header []string, prefix string) bool {
 	for _, h := range header {
 		if strings.HasPrefix(h, prefix) {
 			return true
@@ -242,15 +242,15 @@ func parseHunkHeader(l string) (Hunk, error) {
 		return h, fmt.Errorf("bad hunk header %q", l)
 	}
 	var err1, err2 error
-	h.OldStart, h.OldLines, err1 = parseRange(f[1][1:])
-	h.NewStart, h.NewLines, err2 = parseRange(f[2][1:])
+	h.OldStart, h.OldLines, err1 = parseHunkRange(f[1][1:])
+	h.NewStart, h.NewLines, err2 = parseHunkRange(f[2][1:])
 	if err1 != nil || err2 != nil {
 		return h, fmt.Errorf("bad hunk header %q", l)
 	}
 	return h, nil
 }
 
-func parseRange(s string) (start, count int, err error) {
+func parseHunkRange(s string) (start, count int, err error) {
 	a, b, hasCount := strings.Cut(s, ",")
 	if start, err = strconv.Atoi(a); err != nil {
 		return

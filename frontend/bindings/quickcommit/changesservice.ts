@@ -61,7 +61,7 @@ export function DeleteChangelist(root: string, id: string): $CancellablePromise<
 }
 
 /**
- * DeleteFiles deletes working-tree files.
+ * DeleteWorktreeFiles deletes working-tree files.
  */
 export function DeleteFiles(root: string, paths: string[] | null): $CancellablePromise<void> {
     return $Call.ByID(1102371398, root, paths);
@@ -83,7 +83,7 @@ export function FileHunks(root: string, change: git$0.Change): $CancellablePromi
 }
 
 /**
- * Ignore appends paths (directories ending in "/") to the root .gitignore.
+ * IgnorePaths appends paths (directories ending in "/") to the root .gitignore.
  */
 export function Ignore(root: string, paths: string[] | null): $CancellablePromise<void> {
     return $Call.ByID(639725526, root, paths);
@@ -118,7 +118,7 @@ export function RenameShelf(root: string, id: string, name: string): $Cancellabl
 }
 
 /**
- * Rollback reverts files to HEAD (see git.Repo.Rollback).
+ * Rollback reverts files to HEAD (see git.Repo.RollbackPaths).
  */
 export function Rollback(root: string, paths: string[] | null, deleteAdded: boolean): $CancellablePromise<void> {
     return $Call.ByID(1426115888, root, paths, deleteAdded);

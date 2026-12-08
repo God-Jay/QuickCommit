@@ -4,7 +4,7 @@
  */
 import { ChangesService } from "../../../bindings/quickcommit";
 import type { FileSelection } from "../../../bindings/quickcommit/internal/git/models";
-import { registerAction, runAction } from "../../actions";
+import { hasAction, registerAction, runAction } from "../../actions";
 import { confirm, prompt } from "../../ui/confirm";
 import { notify, notifyError } from "../../ui/toast";
 import { confirmRollback } from "./dialogs";
@@ -104,7 +104,7 @@ export async function shelvePaths(root: string, paths: string[], o: { name?: str
       kind: "success",
       title: "Changes shelved",
       message: `${s?.files?.length ?? paths.length} files in “${name}”`,
-      actions: [{ label: "Show Shelf", onClick: () => showShelf(root) }],
+      actions: hasAction("toolwindow.show") ? [{ label: "Show Shelf", onClick: () => showShelf(root) }] : undefined,
     });
     refreshChanges(root);
     return true;
@@ -133,11 +133,17 @@ registerAction("changes.refresh", (root: string) => refreshChanges(root));
 
 registerAction("rollback.paths", (root: string, paths: string[]) => rollbackPaths(root, paths));
 
-registerAction("rollback.hunk", async (root: string, path: string, hunk: { oldStart: number; oldLines: number; newStart: number; newLines: number }) => {
+/**
+ * rollback.hunk(root, path, {oldStart, oldLines, newStart, newLines}, opts?)
+ * Numbers are unified-diff hunk numbers (as in `git diff -U0`: a count of 0
+ * means start is the line before). Asks first unless opts.confirmed is set
+ * by a caller that already asked. Resolves true when rolled back.
+ */
+registerAction("rollback.hunk", async (root: string, path: string, hunk: { oldStart: number; oldLines: number; newStart: number; newLines: number }, opts?: { confirmed?: boolean }) => {
   const n = hunk.newLines > 0 ? hunk.newLines : hunk.oldLines;
   const start = hunk.newLines > 0 ? hunk.newStart : hunk.oldStart;
   const where = n <= 1 ? `line ${start}` : `lines ${start}–${start + n - 1}`;
-  const ok = await confirm({
+  const ok = opts?.confirmed === true || await confirm({
     title: "Rollback Change",
     message: `Roll back the change at ${where} to HEAD? The change is lost.`,
     details: [path],

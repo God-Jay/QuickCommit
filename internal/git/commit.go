@@ -49,7 +49,7 @@ func (r *Repo) Commit(ctx context.Context, opts CommitOptions) (*CommitResult, e
 		return nil, errors.New("there is no commit to amend yet")
 	}
 
-	sel, err := r.selection(ctx, opts.Paths, opts.Partial)
+	sel, err := r.commitSelection(ctx, opts.Paths, opts.Partial)
 	if err != nil {
 		return nil, err
 	}
@@ -106,10 +106,10 @@ func (r *Repo) Commit(ctx context.Context, opts CommitOptions) (*CommitResult, e
 	return res, nil
 }
 
-// CreatePatch returns a patch (with context, binary-safe) of the selected
+// SelectionPatch returns a patch (with context, binary-safe) of the selected
 // files and lines against HEAD, the same content a commit would get.
-func (r *Repo) CreatePatch(ctx context.Context, paths []string, partial []FileSelection) ([]byte, error) {
-	sel, err := r.selection(ctx, paths, partial)
+func (r *Repo) SelectionPatch(ctx context.Context, paths []string, partial []FileSelection) ([]byte, error) {
+	sel, err := r.commitSelection(ctx, paths, partial)
 	if err != nil {
 		return nil, err
 	}
@@ -126,29 +126,29 @@ func (r *Repo) CreatePatch(ctx context.Context, paths []string, partial []FileSe
 	if err := sel.stage(ctx, r, env); err != nil {
 		return nil, err
 	}
-	base, err := r.baseRev(ctx)
+	base, err := r.changesBase(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return r.gitWith(ctx, env, nil, diffArgs("--cached", "--binary", "-M", "-U3", base)...)
+	return r.gitWith(ctx, env, nil, hunkDiffArgs("--cached", "--binary", "-M", "-U3", base)...)
 }
 
 // selection is what to put into a temporary index: whole files and patches
 // of partially selected ones, checked against a fresh status.
-type selection struct {
+type commitSelection struct {
 	pathspecs    []string // whole files, both sides of renames
 	patches      []byte   // zero-context patches for partial files
 	partialPaths []string
 }
 
-func (s *selection) empty() bool { return len(s.pathspecs) == 0 && len(s.patches) == 0 }
+func (s *commitSelection) empty() bool { return len(s.pathspecs) == 0 && len(s.patches) == 0 }
 
-func (s *selection) touched() []string {
+func (s *commitSelection) touched() []string {
 	return append(append([]string{}, s.pathspecs...), s.partialPaths...)
 }
 
 // stage writes the selection into the index named by env.
-func (s *selection) stage(ctx context.Context, r *Repo, env []string) error {
+func (s *commitSelection) stage(ctx context.Context, r *Repo, env []string) error {
 	if len(s.pathspecs) > 0 {
 		if _, err := r.gitWith(ctx, env, nulJoin(s.pathspecs), "add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"); err != nil {
 			return err
@@ -165,8 +165,8 @@ func (s *selection) stage(ctx context.Context, r *Repo, env []string) error {
 // selection maps the checked paths and partial selections to what to stage,
 // using a fresh status and diff so a stale UI cannot commit something that
 // no longer matches what the user saw.
-func (r *Repo) selection(ctx context.Context, paths []string, partial []FileSelection) (*selection, error) {
-	sel := &selection{}
+func (r *Repo) commitSelection(ctx context.Context, paths []string, partial []FileSelection) (*commitSelection, error) {
+	sel := &commitSelection{}
 	if len(paths) == 0 && len(partial) == 0 {
 		return sel, nil
 	}
