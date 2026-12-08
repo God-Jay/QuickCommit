@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"quickcommit/internal/changes"
 	"quickcommit/internal/git"
 )
 
@@ -42,7 +43,8 @@ func (s *GitService) LastCommitMessage(ctx context.Context, root string) (string
 	return r.LastCommitMessage(ctx)
 }
 
-// Commit commits the checked files.
+// Commit commits the checked files, and the selected hunks and lines of
+// partially checked ones. The message joins the message history.
 func (s *GitService) Commit(ctx context.Context, root string, opts git.CommitOptions) (*git.CommitResult, error) {
 	r, err := s.core.repo(ctx, root)
 	if err != nil {
@@ -51,6 +53,9 @@ func (s *GitService) Commit(ctx context.Context, root string, opts git.CommitOpt
 	res, err := r.Commit(ctx, opts)
 	if err != nil {
 		return nil, err
+	}
+	if err := changes.RememberMessage(r.GitDir, opts.Message); err != nil && res.Warning == "" {
+		res.Warning = "could not save the message history: " + err.Error()
 	}
 	if s.printCommits {
 		fmt.Println(res.Output)

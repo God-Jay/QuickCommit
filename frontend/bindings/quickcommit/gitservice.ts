@@ -22,7 +22,8 @@ export function Branches(root: string): $CancellablePromise<git$0.BranchRef[] | 
 }
 
 /**
- * Commit commits the checked files.
+ * Commit commits the checked files, and the selected hunks and lines of
+ * partially checked ones. The message joins the message history.
  */
 export function Commit(root: string, opts: git$0.CommitOptions): $CancellablePromise<git$0.CommitResult | null> {
     return $Call.ByID(471482348, root, opts);

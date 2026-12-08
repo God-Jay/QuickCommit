@@ -471,6 +471,22 @@ export interface CommitOptions {
      */
     "paths": string[] | null;
     "amend": boolean;
+
+    /**
+     * Author overrides the commit author ("Name <email>"); empty keeps git's.
+     */
+    "author": string;
+
+    /**
+     * SignOff adds a Signed-off-by trailer (git commit -s).
+     */
+    "signOff": boolean;
+
+    /**
+     * Partial commits only the selected hunks and lines of these files. A
+     * path listed here and in Paths is committed partially.
+     */
+    "partial": FileSelection[] | null;
 }
 
 /**
@@ -617,6 +633,41 @@ export interface FileContent {
      * over MaxDiffBytes
      */
     "tooLarge": boolean;
+}
+
+/**
+ * FileHunks is the HEAD-vs-working-tree diff of one file, split into hunks.
+ */
+export interface FileHunks {
+    "path": string;
+
+    /**
+     * Hash identifies this exact diff. A selection made against one hash is
+     * only valid while the file's diff still has it.
+     */
+    "hash": string;
+    "hunks": Hunk[] | null;
+
+    /**
+     * Selectable is false when only the whole file can be included (binary,
+     * renamed, submodule, conflict, mode-only or type changes).
+     */
+    "selectable": boolean;
+    "binary": boolean;
+}
+
+/**
+ * FileSelection is the part of one file to commit, shelve or roll back.
+ * Hunks not listed are left out.
+ */
+export interface FileSelection {
+    "path": string;
+
+    /**
+     * FileHunks.Hash the selection was made against; "" skips the check
+     */
+    "hash": string;
+    "hunks": HunkSelection[] | null;
 }
 
 /**
@@ -779,6 +830,60 @@ export interface HistoryOutcome {
      * git's messages
      */
     "output": string;
+}
+
+/**
+ * Hunk is one block of consecutive changes, as `git diff -U0` reports it.
+ * Start/Lines follow the unified diff convention: when Lines is 0, Start is
+ * the line before the change.
+ */
+export interface Hunk {
+    "id": string;
+    "oldStart": number;
+    "oldLines": number;
+    "newStart": number;
+    "newLines": number;
+    "lines": HunkLine[] | null;
+}
+
+/**
+ * HunkLine is one changed line of a hunk.
+ */
+export interface HunkLine {
+    /**
+     * "+" added, "-" removed
+     */
+    "kind": string;
+
+    /**
+     * the line without its newline
+     */
+    "text": string;
+
+    /**
+     * line number at HEAD; 0 for added lines
+     */
+    "oldLine": number;
+
+    /**
+     * line number in the working tree; 0 for removed lines
+     */
+    "newLine": number;
+
+    /**
+     * the last line of its file, without a trailing newline
+     */
+    "noEol": boolean;
+}
+
+/**
+ * HunkSelection picks lines of one hunk. All includes the whole hunk; else
+ * Lines lists indexes into Hunk.Lines.
+ */
+export interface HunkSelection {
+    "id": string;
+    "all": boolean;
+    "lines": number[] | null;
 }
 
 /**
