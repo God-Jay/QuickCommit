@@ -37,6 +37,7 @@
  *   revision.checkout (root)                          branches & remotes   — Checkout Tag or Revision…
  *   branch.compare    (root, base, other)             branches & remotes
  *   diff.worktree     (root, ref)                     branches & remotes   — Show Diff with Working Tree
+ *   branch.delete     (root, name, remote: boolean)   branches & remotes   — delete a local branch, or one on its remote
  *   update.run        (root, rebase: boolean)         branches & remotes
  *   remotes.open      (root)                          branches & remotes
  *   clone.open        ()                              branches & remotes

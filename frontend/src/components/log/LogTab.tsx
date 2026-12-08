@@ -259,6 +259,8 @@ export function LogTab({ root, filter, onFilterChange, onOpenTab, visible, activ
                 selected={filter.branches ?? []}
                 onSelect={(ref) => onFilterChange({ ...filter, branches: ref ? [ref] : [] })}
                 onOpenInNewTab={(ref) => onOpenTab({ ...emptyFilter(), branches: [ref] })}
+                onHide={() => setShowBranches(false)}
+                onNavigate={showCommit}
                 onToggleFavorite={async (name, on) => {
                   try {
                     await LogService.SetFavorite(root, name, on);

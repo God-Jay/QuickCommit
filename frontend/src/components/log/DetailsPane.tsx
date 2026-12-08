@@ -3,10 +3,12 @@ import { LogService } from "../../../bindings/quickcommit";
 import { Status, type CommitDetail, type CommitFileChange, type LogRow } from "../../../bindings/quickcommit/internal/git/models";
 import { hasAction, runAction } from "../../actions";
 import { formatDate } from "../../format";
+import { hotkeyLabel } from "../../hotkeys";
+import { CollapseAll, ExpandAll } from "../../icons";
 import { showContextMenu } from "../../ui/ContextMenu";
 import { errorMessage } from "../../util";
 import { openChangesDialog } from "./ChangesDialog";
-import { FileTree } from "./FileTree";
+import { COLLAPSE_ALL_KEY, EXPAND_ALL_KEY, FileTree, folderIds } from "./FileTree";
 import { RefLabel } from "./LogTable";
 import { copyText, shortHash } from "./model";
 
@@ -32,12 +34,41 @@ export function DetailsPane({ root, selection, dark, onShowCommit }: Props) {
 }
 
 /** The pane's header row, level with the branch search and the Log filters. */
-function Header({ children }: { children?: React.ReactNode }) {
+function Header({ children, tree }: { children?: React.ReactNode; tree?: TreeControl }) {
   return (
     <div className="toolbar lg-pane-header">
       <span className="lg-pane-title">{children}</span>
+      {tree && (
+        <>
+          <span className="spacer" />
+          <button className="icon-btn" title={`Expand All (${hotkeyLabel(EXPAND_ALL_KEY)})`} onClick={tree.expandAll}>
+            <ExpandAll />
+          </button>
+          <button className="icon-btn" title={`Collapse All (${hotkeyLabel(COLLAPSE_ALL_KEY)})`} onClick={tree.collapseAll}>
+            <CollapseAll />
+          </button>
+        </>
+      )}
     </div>
   );
+}
+
+interface TreeControl {
+  collapsed: Set<string>;
+  setCollapsed: (c: Set<string>) => void;
+  expandAll: () => void;
+  collapseAll: () => void;
+}
+
+/** Collapsed folders of a file tree, with Expand All / Collapse All. */
+function useTreeControl(files: CommitFileChange[] | null | undefined): TreeControl {
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  return {
+    collapsed,
+    setCollapsed,
+    expandAll: () => setCollapsed(new Set()),
+    collapseAll: () => setCollapsed(new Set(folderIds(files ?? []))),
+  };
 }
 
 function Message({ text, error }: { text: string; error?: boolean }) {
@@ -65,6 +96,7 @@ function CommitDetails({ root, hash, dark, onShowCommit }: { root: string; hash:
   const [selected, setSelected] = useState<string | null>(null);
   const [contained, setContained] = useState<{ branches: string[]; tags: string[] } | null>(null);
   const [containedErr, setContainedErr] = useState<string | null>(null);
+  const tree = useTreeControl(d?.files);
 
   useEffect(() => {
     let stale = false;
@@ -95,12 +127,12 @@ function CommitDetails({ root, hash, dark, onShowCommit }: { root: string; hash:
 
   return (
     <div className="lg-details">
-      <Header>
+      <Header tree={tree}>
         {d.files?.length ?? 0} file{d.files?.length === 1 ? "" : "s"} changed
         {(d.parents?.length ?? 0) > 1 && <span className="muted"> · compared with the first parent</span>}
       </Header>
       <div className="lg-details-files">
-        <FileTree files={d.files ?? []} selected={selected} onSelect={(f) => setSelected(f.path)} onOpen={open} openOnClick onContextMenu={(f, e) => fileMenu(root, f, () => open(f), e)} />
+        <FileTree files={d.files ?? []} collapsed={tree.collapsed} onCollapsedChange={tree.setCollapsed} selected={selected} onSelect={(f) => setSelected(f.path)} onOpen={open} openOnClick onContextMenu={(f, e) => fileMenu(root, f, () => open(f), e)} />
       </div>
       <div className="lg-details-info selectable">
         <pre className="lg-message">{d.message}</pre>
@@ -164,6 +196,7 @@ function CommitDetails({ root, hash, dark, onShowCommit }: { root: string; hash:
 function Comparison({ root, newer, older, dark }: { root: string; newer: LogRow; older: LogRow; dark: boolean }) {
   const [files, setFiles] = useState<CommitFileChange[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const tree = useTreeControl(files);
   const from = older.commit.hash;
   const to = newer.commit.hash;
   useEffect(() => {
@@ -181,7 +214,7 @@ function Comparison({ root, newer, older, dark }: { root: string; newer: LogRow;
   const open = (f: CommitFileChange) => files && openChangesDialog({ root, title, files, from, to, dark, initial: f.path });
   return (
     <div className="lg-details">
-      <Header>
+      <Header tree={files ? tree : undefined}>
         {title}
         {files && <span className="muted"> · {files.length} files</span>}
       </Header>
@@ -189,7 +222,7 @@ function Comparison({ root, newer, older, dark }: { root: string; newer: LogRow;
         {error ? (
           <div className="lg-empty error-text">{error}</div>
         ) : files ? (
-          <FileTree files={files} onOpen={open} onContextMenu={(f, e) => fileMenu(root, f, () => open(f), e)} />
+          <FileTree files={files} collapsed={tree.collapsed} onCollapsedChange={tree.setCollapsed} onOpen={open} onContextMenu={(f, e) => fileMenu(root, f, () => open(f), e)} />
         ) : (
           <div className="lg-empty muted">Loading…</div>
         )}

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { matchHotkey } from "../../hotkeys";
 import type { CommitFileChange } from "../../../bindings/quickcommit/internal/git/models";
 import { Chevron, File, Folder } from "../../icons";
 
@@ -37,6 +38,23 @@ function build(files: CommitFileChange[]): TNode[] {
   return compress(root).children;
 }
 
+/** The ids of every folder of the tree, for Collapse All. */
+export function folderIds(files: CommitFileChange[]): string[] {
+  const out: string[] = [];
+  const walk = (ns: TNode[]) => {
+    for (const n of ns) {
+      if (n.file) continue;
+      out.push(n.id);
+      walk(n.children);
+    }
+  };
+  walk(build(files));
+  return out;
+}
+
+export const EXPAND_ALL_KEY = "mod+=";
+export const COLLAPSE_ALL_KEY = "mod+-";
+
 const MAX_ROWS = 5000;
 
 /** Changed files of a commit (or between two revisions) as a folder tree. */
@@ -47,6 +65,7 @@ export function FileTree({
   onOpen,
   onContextMenu,
   openOnClick,
+  ...props
 }: {
   files: CommitFileChange[];
   selected?: string | null;
@@ -55,9 +74,14 @@ export function FileTree({
   onContextMenu?: (f: CommitFileChange, e: React.MouseEvent) => void;
   /** Clicking a file also opens it (selecting a file shows its diff). */
   openOnClick?: boolean;
+  /** Collapsed folders, when the parent controls them (Expand All / Collapse All buttons). */
+  collapsed?: Set<string>;
+  onCollapsedChange?: (c: Set<string>) => void;
 }) {
   const tree = useMemo(() => build(files), [files]);
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [own, setOwn] = useState<Set<string>>(new Set());
+  const collapsed = props.collapsed ?? own;
+  const setCollapsed = props.onCollapsedChange ?? setOwn;
   const rows: { node: TNode; depth: number }[] = [];
   const walk = (ns: TNode[], depth: number) => {
     for (const n of ns) {
@@ -70,6 +94,11 @@ export function FileTree({
   const fileRows = rows.filter((r) => r.node.file);
 
   const onKeyDown = (e: React.KeyboardEvent) => {
+    if (matchHotkey(EXPAND_ALL_KEY, e.nativeEvent) || matchHotkey(COLLAPSE_ALL_KEY, e.nativeEvent)) {
+      e.preventDefault();
+      setCollapsed(matchHotkey(EXPAND_ALL_KEY, e.nativeEvent) ? new Set() : new Set(folderIds(files)));
+      return;
+    }
     if (!onSelect || fileRows.length === 0) return;
     const i = fileRows.findIndex((r) => r.node.file!.path === selected);
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {

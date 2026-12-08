@@ -99,7 +99,7 @@ export async function deleteLocalBranch(root: string, name: string, hash: string
   }
 }
 
-async function deleteRemoteBranch(root: string, b: BranchEntry) {
+export async function deleteRemoteBranch(root: string, b: BranchEntry) {
   const ok = await confirm({
     title: "Delete Remote Branch",
     message: `Delete branch '${b.short}' on remote '${b.remote}'? This removes it for everyone who uses this remote.`,

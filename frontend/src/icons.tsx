@@ -11,8 +11,18 @@ export const Chevron = ({ size = 12 }: P) => svg(size, <path d="M6 4l4 4-4 4" />
 export const ChevronDown = ({ size = 12 }: P) => svg(size, <path d="M4 6l4 4 4-4" />);
 export const Minimize = ({ size = 14 }: P) => svg(size, <path d="M3.5 8h9" />);
 export const Refresh = ({ size = 14 }: P) => svg(size, <><path d="M13 8a5 5 0 1 1-1.5-3.6" /><path d="M13 2.5v3h-3" /></>);
-export const ExpandAll = ({ size = 14 }: P) => svg(size, <><path d="M4 6l4 4 4-4" /><path d="M4 2.5h8" /></>);
-export const CollapseAll = ({ size = 14 }: P) => svg(size, <><path d="M4 10l4-4 4 4" /><path d="M4 13.5h8" /></>);
+// Expand All / Collapse All as in IntelliJ: chevrons pointing apart / together.
+export const ExpandAll = ({ size = 14 }: P) => svg(size, <><path d="M5 6l3-3 3 3" /><path d="M5 10l3 3 3-3" /></>);
+export const CollapseAll = ({ size = 14 }: P) => svg(size, <><path d="M5 2.5l3 3 3-3" /><path d="M5 13.5l3-3 3 3" /></>);
+export const ChevronLeft = ({ size = 12 }: P) => svg(size, <path d="M10 4l-4 4 4 4" />);
+export const Trash = ({ size = 14 }: P) => svg(size, <><path d="M2.5 4h11" /><path d="M6 4V2.5h4V4" /><path d="M4 4l.7 9.5h6.6L12 4" /><path d="M6.8 6.5v4.5" /><path d="M9.2 6.5v4.5" /></>);
+/** Compare with Current: two opposite arrows. */
+export const CompareIcon = ({ size = 14 }: P) => svg(size, <><path d="M14 5H7" /><path d="M9.5 2.5L7 5l2.5 2.5" /><path d="M2 11h7" /><path d="M6.5 8.5L9 11l-2.5 2.5" /></>);
+/** Show Diff with Working Tree. */
+export const DiffIcon = ({ size = 14 }: P) => svg(size, <><rect x="2" y="2.5" width="5" height="11" rx="1" /><rect x="9" y="2.5" width="5" height="11" rx="1" /><path d="M3.5 6h2" /><path d="M10.5 6h2" /><path d="M10.5 9h2" /></>);
+export const StarIcon = ({ size = 14 }: P) => svg(size, <path d="M8 2l1.8 3.8 4.1.5-3 2.9.8 4.1L8 11.3l-3.7 2 .8-4.1-3-2.9 4.1-.5z" />);
+/** Navigate Log to Branch Head: a target. */
+export const TargetIcon = ({ size = 14 }: P) => svg(size, <><circle cx="8" cy="8" r="5" /><path d="M8 1.5v3" /><path d="M8 11.5v3" /><path d="M1.5 8h3" /><path d="M11.5 8h3" /></>);
 export const FolderTree = ({ size = 14 }: P) => svg(size, <><path d="M2 3.5h4l1.2 1.5H14v7.5H2z" /></>);
 export const ArrowUp = ({ size = 14 }: P) => svg(size, <><path d="M8 13V3" /><path d="M4 7l4-4 4 4" /></>);
 export const ArrowDown = ({ size = 14 }: P) => svg(size, <><path d="M8 3v10" /><path d="M4 9l4 4 4-4" /></>);

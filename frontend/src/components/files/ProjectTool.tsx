@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { CollapseAll, Close, Refresh } from "../../icons";
+import { CollapseAll, Close, ExpandAll, Refresh } from "../../icons";
 import { hotkeyLabel } from "../../hotkeys";
 import { showContextMenu } from "../../ui/ContextMenu";
 import { usePersistentState } from "../../util";
@@ -10,7 +10,7 @@ import { FileViewer } from "./FileViewer";
 import { LocateIcon, SearchIcon } from "./icons";
 import { openFindInFiles } from "./FindInFiles";
 import { openGoToFile } from "./QuickOpen";
-import { closeViewerTabs, filesStore, parentDirs, setAnnotate, useFileList, type ViewerTab } from "./store";
+import { allDirs, closeViewerTabs, COLLAPSE_ALL_KEY, EXPAND_ALL_KEY, filesStore, parentDirs, setAnnotate, useFileList, type ViewerTab } from "./store";
 import "./actions";
 import "./files.css";
 
@@ -66,7 +66,10 @@ export function ProjectTool({ root, rootName, active, dark }: Props) {
           <button className="icon-btn" title="Select Opened File" disabled={!activeTab || !!activeTab.rev} onClick={selectOpened}>
             <LocateIcon />
           </button>
-          <button className="icon-btn" title="Collapse All" onClick={() => store.set((s) => ({ ...s, expanded: new Set([""]) }))}>
+          <button className="icon-btn" title={`Expand All (${hotkeyLabel(EXPAND_ALL_KEY)})`} disabled={!list} onClick={() => list && store.set((s) => ({ ...s, expanded: allDirs(list) }))}>
+            <ExpandAll />
+          </button>
+          <button className="icon-btn" title={`Collapse All (${hotkeyLabel(COLLAPSE_ALL_KEY)})`} onClick={() => store.set((s) => ({ ...s, expanded: new Set([""]) }))}>
             <CollapseAll />
           </button>
           <button className="icon-btn" title="Refresh" onClick={reload}>

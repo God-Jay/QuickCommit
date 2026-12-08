@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef } from "react";
 import { Chevron, File, Folder } from "../../icons";
 import { showContextMenu, type MenuItem } from "../../ui/ContextMenu";
 import { compareWithBranch, copyText, joinPath, reveal, revealLabel, openCompareBranches } from "./dialogs";
-import { filesStore, openViewerTab, type FileList } from "./store";
+import { allDirs, COLLAPSE_ALL_KEY, EXPAND_ALL_KEY, filesStore, openViewerTab, type FileList } from "./store";
+import { matchHotkey } from "../../hotkeys";
 import { showHistory } from "../history/store";
 import { SubmoduleIcon } from "./icons";
 import { VirtualList, type VirtualListHandle } from "./VirtualList";
@@ -113,6 +114,16 @@ export function FileTree({ root, rootName, list, selected, expanded, revealNonce
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
+    if (matchHotkey(EXPAND_ALL_KEY, e.nativeEvent)) {
+      e.preventDefault();
+      store.set((s) => ({ ...s, expanded: allDirs(list) }));
+      return;
+    }
+    if (matchHotkey(COLLAPSE_ALL_KEY, e.nativeEvent)) {
+      e.preventDefault();
+      store.set((s) => ({ ...s, expanded: new Set([""]) }));
+      return;
+    }
     const row = rows[selIndex];
     const go = (i: number) => {
       const r = rows[Math.max(0, Math.min(rows.length - 1, i))];

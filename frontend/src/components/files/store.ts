@@ -106,6 +106,19 @@ export function setAnnotate(root: string, key: string, on: boolean) {
 }
 
 /** "a/b/c.txt" → ["", "a", "a/b"]. */
+/** Every directory of the project, for Expand All. */
+export function allDirs(list: FileList): Set<string> {
+  const out = new Set<string>([""]);
+  for (const p of [...(list.files.files ?? []), ...(list.files.submodules ?? [])]) {
+    for (const d of parentDirs(p)) out.add(d);
+  }
+  return out;
+}
+
+/** Expand All / Collapse All of the Project tree. */
+export const EXPAND_ALL_KEY = "mod+=";
+export const COLLAPSE_ALL_KEY = "mod+-";
+
 export function parentDirs(path: string): string[] {
   const out = [""];
   const parts = path.split("/");
