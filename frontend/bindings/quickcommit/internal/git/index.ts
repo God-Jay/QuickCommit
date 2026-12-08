@@ -16,6 +16,11 @@ export type {
     CommitResult,
     DiffContent,
     FileContent,
+    FileHunks,
+    FileSelection,
+    Hunk,
+    HunkLine,
+    HunkSelection,
     Ref,
     Snapshot
 } from "./models.js";

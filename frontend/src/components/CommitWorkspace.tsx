@@ -1,12 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { GitService } from "../../bindings/quickcommit";
-import type { BranchInfo, Change, CommitResult } from "../../bindings/quickcommit/internal/git/models";
+import { ChangesService, GitService } from "../../bindings/quickcommit";
+import type { Changelists } from "../../bindings/quickcommit/internal/changes/models";
+import { Status, type BranchInfo, type Change, type CommitResult, type FileHunks, type FileSelection } from "../../bindings/quickcommit/internal/git/models";
 import { useRepoChanged } from "../api";
+import { hasAction, runAction } from "../actions";
+import { hotkeyLabel, useHotkey } from "../hotkeys";
 import { ChangesTree } from "./ChangesTree";
 import { DiffView, type DiffViewHandle } from "./DiffView";
-import { CollapseAll, ExpandAll, FolderTree, Refresh } from "../icons";
-import { allContainerIds, buildTree, checkedByDefault, isCheckable, visibleRows, type Grouping } from "../tree";
+import { CollapseAll, ExpandAll, FolderTree, Plus, Refresh } from "../icons";
+import { allContainerIds, buildTree, checkedByDefault, dirPath, isCheckable, isRootId, nodeChanges, visibleRows, type Grouping, type Row, type TreeNode } from "../tree";
+import { confirm } from "../ui/confirm";
+import { showContextMenu, type MenuItem } from "../ui/ContextMenu";
+import { notifyError } from "../ui/toast";
 import { errorMessage, isMac, usePersistentState } from "../util";
+import { refreshChanges, registerWorkspace, rollbackPaths, rollbackSelection, shelvePaths } from "./changes/actions";
+import { changelistDialog, moveDialog, showDiffDialog, showPatchDialog } from "./changes/dialogs";
+import { toFileSelection, type Inclusion, type PartialSel } from "./changes/selection";
+import { ShelfView } from "./changes/ShelfView";
+import "./changes/changes.css";
 
 const SUBJECT_LIMIT = 72;
 
@@ -25,44 +36,81 @@ interface Props {
   onCommitted?: (res: CommitResult) => void;
 }
 
+const History = () => (
+  <svg width={14} height={14} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <circle cx="8" cy="8" r="5.5" />
+    <path d="M8 5v3.2l2 1.3" />
+  </svg>
+);
+
 /** Changes tree, diff preview and commit message: the core of both commit UIs. */
 export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted }: Props) {
   const [changes, setChanges] = useState<Change[]>([]);
+  const [lists, setLists] = useState<Changelists | null>(null);
   const [branch, setBranch] = useState<BranchInfo | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const [checked, setChecked] = useState<Set<string>>(new Set());
+  /** Files with only some hunks or lines included (they are also in `checked`). */
+  const [partial, setPartial] = useState<Map<string, PartialSel>>(new Map());
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [grouping, setGrouping] = usePersistentState<Grouping>("qc.grouping", "directory");
   const [leftWidth, setLeftWidth] = usePersistentState(`qc.leftWidth.${mode}`, 420);
+  const [tab, setTab] = useState<"changes" | "shelf">("changes");
 
   const draftKey = `qc.draft:${root}`;
   const [message, setMessage] = useState(() => localStorage.getItem(draftKey) ?? "");
   const [amend, setAmend] = useState(false);
+  const [signOff, setSignOff] = usePersistentState("qc.commit.signOff", false);
+  const [author, setAuthor] = useState("");
+  const [showAuthor, setShowAuthor] = useState(false);
+  const [pushArmed, setPushArmed] = useState(false);
   const amendPrefill = useRef<string | null>(null);
   const [committing, setCommitting] = useState(false);
   const [commitError, setCommitError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const knownPaths = useRef<Set<string>>(new Set());
+  const hunksCache = useRef<Map<string, FileHunks>>(new Map());
+  const partialRef = useRef(partial);
+  partialRef.current = partial;
   const diffRef = useRef<DiffViewHandle>(null);
   const messageRef = useRef<HTMLTextAreaElement>(null);
   const busy = useRef(false);
+  const again = useRef(false);
 
   // ---- loading -----------------------------------------------------------
 
+  const dropPartial = useCallback((paths: string[], reason?: string) => {
+    if (paths.length === 0) return;
+    setPartial((prev) => {
+      if (!paths.some((p) => prev.has(p))) return prev;
+      const next = new Map(prev);
+      paths.forEach((p) => next.delete(p));
+      return next;
+    });
+    if (reason) setNotice(reason);
+  }, []);
+
   const refresh = useCallback(async () => {
-    if (busy.current) return;
+    if (busy.current) {
+      again.current = true;
+      return;
+    }
     busy.current = true;
     try {
-      const snap = await GitService.Snapshot(root);
+      const lc = await ChangesService.Load(root);
+      const snap = lc?.snapshot;
       if (!snap) return;
       const list = snap.changes ?? [];
+      const cl = lc.changelists ?? null;
       setChanges(list);
+      setLists(cl);
       setBranch(snap.branch);
-      // Keep the user's choices; new tracked changes start checked, new unversioned files don't.
+      const activeFiles = new Set(cl?.lists?.find((l) => l.id === cl.active)?.files ?? []);
+      // Keep the user's choices; new tracked changes in the active changelist start checked, others don't.
       // Snapshot the known paths now: the updater below runs later, after the ref is replaced.
       const known = knownPaths.current;
       setChecked((prev) => {
@@ -70,11 +118,30 @@ export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted
         for (const c of list) {
           if (!isCheckable(c)) continue;
           const isNew = !known.has(c.path);
-          if (isNew ? checkedByDefault(c) : prev.has(c.path)) next.add(c.path);
+          const byDefault = checkedByDefault(c) && (!cl || activeFiles.has(c.path));
+          if (isNew ? byDefault : prev.has(c.path)) next.add(c.path);
         }
         return next;
       });
       knownPaths.current = new Set(list.map((c) => c.path));
+
+      // Partial selections survive only while their file's diff is unchanged.
+      const byPath = new Map(list.map((c) => [c.path, c]));
+      const gone = [...partialRef.current.keys()].filter((p) => !byPath.has(p) || !isCheckable(byPath.get(p)!));
+      dropPartial(gone);
+      for (const [path, sel] of partialRef.current) {
+        const c = byPath.get(path);
+        if (!c || gone.includes(path)) continue;
+        ChangesService.FileHunks(root, c)
+          .then((res) => {
+            if (res?.hunks) hunksCache.current.set(path, res.hunks);
+            if (res?.hunks && res.hunks.hash !== sel.hash && partialRef.current.get(path) === sel) {
+              dropPartial([path], `${path} changed on disk; its line selection was reset to the whole file.`);
+            }
+          })
+          .catch(() => {});
+      }
+
       setVersion((v) => v + 1);
       setLoadError(null);
       setLoaded(true);
@@ -82,8 +149,14 @@ export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted
       setLoadError(errorMessage(err));
     } finally {
       busy.current = false;
+      if (again.current) {
+        again.current = false;
+        setTimeout(() => refreshRef.current(), 0);
+      }
     }
-  }, [root]);
+  }, [root, dropPartial]);
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
 
   useEffect(() => {
     refresh();
@@ -100,8 +173,10 @@ export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted
 
   // ---- tree --------------------------------------------------------------
 
-  const roots = useMemo(() => buildTree(changes, grouping), [changes, grouping]);
+  const roots = useMemo(() => buildTree(changes, grouping, lists?.lists, lists?.active), [changes, grouping, lists]);
   const rows = useMemo(() => visibleRows(roots, collapsed), [roots, collapsed]);
+  const allRows = useMemo(() => visibleRows(roots, new Set()), [roots]);
+  const partialPaths = useMemo(() => new Set(partial.keys()), [partial]);
 
   // Select the first file when nothing (or something gone) is selected.
   useEffect(() => {
@@ -111,18 +186,23 @@ export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted
     setSelectedId(firstFile?.node.id ?? rows[0]?.node.id ?? null);
   }, [rows, selectedId, loaded]);
 
-  const selectedChange = useMemo(() => rows.find((r) => r.node.id === selectedId)?.node.change ?? null, [rows, selectedId]);
+  const selectedRow = useMemo(() => rows.find((r) => r.node.id === selectedId) ?? null, [rows, selectedId]);
+  const selectedChange = selectedRow?.node.change ?? null;
 
-  const toggleCheck = useCallback((paths: string[], check: boolean) => {
-    setChecked((prev) => {
-      const next = new Set(prev);
-      for (const p of paths) {
-        if (check) next.add(p);
-        else next.delete(p);
-      }
-      return next;
-    });
-  }, []);
+  const toggleCheck = useCallback(
+    (paths: string[], check: boolean) => {
+      dropPartial(paths);
+      setChecked((prev) => {
+        const next = new Set(prev);
+        for (const p of paths) {
+          if (check) next.add(p);
+          else next.delete(p);
+        }
+        return next;
+      });
+    },
+    [dropPartial],
+  );
 
   const toggleCollapse = useCallback((id: string, collapse?: boolean) => {
     setCollapsed((prev) => {
@@ -136,7 +216,61 @@ export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted
 
   const checkablePaths = useMemo(() => changes.filter(isCheckable).map((c) => c.path), [changes]);
   const selectedCount = checkablePaths.filter((p) => checked.has(p)).length;
+  const partialCount = checkablePaths.filter((p) => partial.has(p)).length;
   const hasHead = !!branch?.oid;
+
+  // ---- hunk and line selection --------------------------------------------
+
+  const inclusion: Inclusion | undefined =
+    selectedChange && isCheckable(selectedChange) ? (partial.get(selectedChange.path) ?? (checked.has(selectedChange.path) ? "all" : "none")) : undefined;
+
+  const onInclusionChange = useCallback((path: string, fh: FileHunks, inc: Inclusion) => {
+    hunksCache.current.set(path, fh);
+    setPartial((prev) => {
+      const next = new Map(prev);
+      if (typeof inc === "object") next.set(path, inc);
+      else next.delete(path);
+      return next;
+    });
+    setChecked((prev) => {
+      const next = new Set(prev);
+      if (inc === "none") next.delete(path);
+      else next.add(path);
+      return next;
+    });
+  }, []);
+
+  const onHunksLoaded = useCallback(
+    (path: string, fh: FileHunks) => {
+      hunksCache.current.set(path, fh);
+      const sel = partialRef.current.get(path);
+      if (sel && sel.hash !== fh.hash) dropPartial([path], `${path} changed on disk; its line selection was reset to the whole file.`);
+    },
+    [dropPartial],
+  );
+
+  const onRollbackPart = useCallback((path: string, sel: FileSelection, what: string) => rollbackSelection(root, sel, what), [root]);
+
+  // F7 on the last change of a file goes to the next file (expanding folders on the way).
+  const onNavigateFile = useCallback(
+    (dir: "next" | "previous") => {
+      const files = allRows.filter((r) => r.node.kind === "file");
+      if (files.length === 0) return false;
+      const i = files.findIndex((r) => r.node.id === selectedId);
+      const j = dir === "next" ? i + 1 : i < 0 ? files.length - 1 : i - 1;
+      if (j < 0 || j >= files.length) return false;
+      const target = files[j];
+      const parents = new Map(allRows.map((r) => [r.node.id, r.parentId]));
+      setCollapsed((prev) => {
+        const next = new Set(prev);
+        for (let p = target.parentId; p; p = parents.get(p) ?? null) next.delete(p);
+        return next;
+      });
+      setSelectedId(target.node.id);
+      return true;
+    },
+    [allRows, selectedId],
+  );
 
   // ---- message & commit --------------------------------------------------
 
@@ -164,47 +298,314 @@ export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted
 
   const canCommit = !committing && message.trim() !== "" && (selectedCount > 0 || amend);
 
-  const commit = useCallback(async () => {
-    if (!canCommit) return;
-    setCommitting(true);
-    setCommitError(null);
-    setNotice(null);
-    try {
-      const paths = checkablePaths.filter((p) => checked.has(p));
-      const res = await GitService.Commit(root, { message, paths, amend });
-      localStorage.removeItem(draftKey);
-      if (res) onCommitted?.(res);
-      if (mode === "dialog") {
-        onClose?.();
+  /** The checked files and line selections, as the backend wants them. */
+  const commitSelection = useCallback(() => {
+    const all = checkablePaths.filter((p) => checked.has(p));
+    const partialSel = all.filter((p) => partial.has(p)).map((p) => toFileSelection(p, partial.get(p)!, hunksCache.current.get(p)));
+    return { all, paths: all.filter((p) => !partial.has(p)), partial: partialSel };
+  }, [checkablePaths, checked, partial]);
+
+  const commit = useCallback(
+    async (push: boolean) => {
+      if (committing) return;
+      if (!canCommit) {
+        if (push) {
+          setPushArmed(true);
+          setNotice("Commit and Push: select changes and write a message, then commit; the push dialog opens afterwards.");
+        }
+        messageRef.current?.focus();
         return;
       }
-      setMessage("");
-      setAmend(false);
-      amendPrefill.current = null;
-      if (res) setNotice(`Committed ${res.hash.slice(0, 8)}: ${res.subject}${res.warning ? ` (${res.warning})` : ""}`);
+      const thenPush = push || pushArmed;
+      const sel = commitSelection();
+      setCommitting(true);
+      setCommitError(null);
+      setNotice(null);
+      try {
+        if (hasAction("checks.beforeCommit")) {
+          const ok = await runAction("checks.beforeCommit", root, sel.all);
+          if (ok === false) return;
+        }
+        const res = await GitService.Commit(root, {
+          message,
+          paths: sel.paths,
+          amend,
+          author: showAuthor ? author.trim() : "",
+          signOff,
+          partial: sel.partial,
+        });
+        localStorage.removeItem(draftKey);
+        dropPartial(sel.all);
+        setPushArmed(false);
+        if (res) onCommitted?.(res);
+        const summary = res ? `Committed ${res.hash.slice(0, 8)}: ${res.subject}${res.warning ? ` (${res.warning})` : ""}` : "Committed";
+        if (thenPush) {
+          if (hasAction("push.open")) {
+            const p = runAction("push.open", root);
+            if (mode === "dialog") {
+              await p;
+              onClose?.();
+              return;
+            }
+          } else if (mode === "dialog") {
+            setMessage("");
+            setAmend(false);
+            setNotice(`${summary}. Push is not available in this window; push from the project window.`);
+            return;
+          } else {
+            runAction("push.open", root);
+          }
+        }
+        if (mode === "dialog") {
+          onClose?.();
+          return;
+        }
+        setMessage("");
+        setAmend(false);
+        amendPrefill.current = null;
+        setNotice(summary);
+      } catch (err) {
+        setCommitError(errorMessage(err));
+      } finally {
+        setCommitting(false);
+        refresh();
+      }
+    },
+    [committing, canCommit, pushArmed, commitSelection, root, message, amend, showAuthor, author, signOff, draftKey, dropPartial, mode, onClose, onCommitted, refresh],
+  );
+  const commitRef = useRef(commit);
+  commitRef.current = commit;
+
+  const createPatchFrom = async (paths: string[], partialSel: FileSelection[] = []) => {
+    if (paths.length === 0 && partialSel.length === 0) return;
+    try {
+      const patch = await ChangesService.CreatePatch(root, paths, partialSel);
+      showPatchDialog(root, patch);
     } catch (err) {
-      setCommitError(errorMessage(err));
-    } finally {
-      setCommitting(false);
-      refresh();
+      notifyError("Could not create the patch", err);
     }
-  }, [canCommit, checkablePaths, checked, root, message, amend, draftKey, mode, onClose, onCommitted, refresh]);
+  };
+
+  const showMessageHistory = async (e: React.MouseEvent) => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    try {
+      const msgs = (await ChangesService.CommitMessages(root)) ?? [];
+      showContextMenu(
+        { clientX: r.left, clientY: r.bottom + 2 },
+        msgs.length === 0
+          ? [{ label: "No recent messages", disabled: true }]
+          : msgs.slice(0, 25).map((m) => {
+              const first = m.split("\n", 1)[0];
+              return { label: first.length > 72 ? first.slice(0, 71) + "…" : first, onClick: () => setMessage(m) };
+            }),
+      );
+    } catch (err) {
+      notifyError("Could not load recent messages", err);
+    }
+  };
+
+  const showCommitMenu = (e: React.MouseEvent) => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    showContextMenu({ clientX: r.left, clientY: r.bottom + 2 }, [
+      { label: amend ? "Amend Commit" : "Commit", shortcut: `${isMac ? "⌘" : "Ctrl+"}Enter`, disabled: !canCommit, onClick: () => commit(false) },
+      { label: amend ? "Amend Commit and Push…" : "Commit and Push…", shortcut: hotkeyLabel("alt+mod+k"), disabled: committing, onClick: () => commit(true) },
+      { separator: true },
+      {
+        label: "Create Patch…",
+        disabled: selectedCount === 0,
+        onClick: () => {
+          const s = commitSelection();
+          createPatchFrom(s.paths, s.partial);
+        },
+      },
+    ]);
+  };
+
+  // ---- tree actions ------------------------------------------------------
+
+  const listOf = (path: string) => lists?.lists?.find((l) => l.files?.includes(path))?.id;
+
+  const actionable = (node: TreeNode) => nodeChanges(node).filter((c) => c.status !== Status.StatusConflict);
+
+  const moveToList = async (paths: string[], current?: string) => {
+    if (!lists || paths.length === 0) return;
+    const target = await moveDialog(lists, paths.length, current);
+    if (!target) return;
+    try {
+      const next = "id" in target ? await ChangesService.MoveToChangelist(root, paths, target.id) : await ChangesService.CreateChangelist(root, target.create.name, target.create.comment, target.create.active, paths);
+      if (next) setLists(next);
+    } catch (err) {
+      notifyError("Could not move the files", err);
+    }
+  };
+
+  const newChangelist = async () => {
+    if (!lists) return;
+    const f = await changelistDialog({ title: "New Changelist", lists: lists.lists ?? [], confirmLabel: "Create" });
+    if (!f) return;
+    try {
+      const next = await ChangesService.CreateChangelist(root, f.name, f.comment, f.active, []);
+      if (next) setLists(next);
+    } catch (err) {
+      notifyError("Could not create the changelist", err);
+    }
+  };
+
+  const editChangelist = async (node: TreeNode) => {
+    const l = lists?.lists?.find((x) => x.id === node.listId);
+    if (!lists || !l) return;
+    const f = await changelistDialog({ title: "Edit Changelist", lists: lists.lists ?? [], editingId: l.id, initial: { name: l.name, comment: l.comment ?? "", active: l.id === lists.active } });
+    if (!f) return;
+    try {
+      let next = await ChangesService.RenameChangelist(root, l.id, f.name, f.comment);
+      if (f.active && l.id !== lists.active) next = await ChangesService.SetActiveChangelist(root, l.id);
+      if (next) setLists(next);
+    } catch (err) {
+      notifyError("Could not change the changelist", err);
+    }
+  };
+
+  const deleteChangelist = async (node: TreeNode) => {
+    const l = lists?.lists?.find((x) => x.id === node.listId);
+    if (!lists || !l) return;
+    const n = l.files?.length ?? 0;
+    const ok = await confirm({
+      title: "Delete Changelist",
+      message: `Delete the changelist “${l.name}”?${n > 0 ? ` Its ${n === 1 ? "file moves" : `${n} files move`} to the ${l.id === lists.active ? "default" : "active"} changelist; nothing on disk changes.` : ""}`,
+      details: l.files ?? [],
+      confirmLabel: "Delete",
+    });
+    if (!ok) return;
+    try {
+      const next = await ChangesService.DeleteChangelist(root, l.id);
+      if (next) setLists(next);
+    } catch (err) {
+      notifyError("Could not delete the changelist", err);
+    }
+  };
+
+  const setActiveList = async (id: string) => {
+    try {
+      const next = await ChangesService.SetActiveChangelist(root, id);
+      if (next) setLists(next);
+    } catch (err) {
+      notifyError("Could not change the active changelist", err);
+    }
+  };
+
+  const addToVcs = async (paths: string[]) => {
+    try {
+      await ChangesService.AddToVCS(root, paths);
+      refreshChanges(root);
+    } catch (err) {
+      notifyError("Add to VCS failed", err);
+    }
+  };
+
+  const ignore = async (patterns: string[]) => {
+    const ok = await confirm({ title: "Ignore", message: "Add these entries to the .gitignore at the repository root?", details: patterns.map((p) => `/${p}`), confirmLabel: "Ignore" });
+    if (!ok) return;
+    try {
+      await ChangesService.Ignore(root, patterns);
+      refreshChanges(root);
+    } catch (err) {
+      notifyError("Ignore failed", err);
+    }
+  };
+
+  const deleteFiles = async (list: Change[]) => {
+    const present = list.filter((c) => c.status !== Status.StatusDeleted);
+    if (present.length === 0) return;
+    const ok = await confirm({
+      title: "Delete Files",
+      message: `Delete ${present.length === 1 ? "this file" : `${present.length} files`} from disk? Unversioned files are gone for good; versioned ones show up as deleted.`,
+      details: present.map((c) => c.path),
+      confirmLabel: "Delete",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await ChangesService.DeleteFiles(
+        root,
+        present.map((c) => c.path),
+      );
+    } catch (err) {
+      notifyError("Delete failed", err);
+    }
+    refreshChanges(root);
+  };
+
+  const openDiff = (row: Row | null) => row?.node.change && showDiffDialog(root, row.node.change, dark);
+
+  const openMenu = (row: Row, e: React.MouseEvent) => {
+    const node = row.node;
+    const list = actionable(node);
+    const paths = list.map((c) => c.path);
+    const untracked = list.filter((c) => c.status === Status.StatusUntracked);
+    const change = node.change;
+    const isList = node.kind === "root" && !!node.listId;
+    const fromList = isList ? node.listId : change ? listOf(change.path) : undefined;
+    const ignorePatterns =
+      node.kind === "dir" && untracked.length === list.length && list.length > 0 ? [dirPath(node) + "/"] : untracked.map((c) => c.path);
+    const items: (MenuItem | false)[] = [
+      !!change && { label: "Show Diff", shortcut: hotkeyLabel("mod+d"), onClick: () => openDiff(row) },
+      { label: "Rollback…", shortcut: hotkeyLabel("alt+mod+z"), disabled: paths.length === 0, onClick: () => rollbackPaths(root, paths) },
+      untracked.length > 0 && { label: "Add to VCS", onClick: () => addToVcs(untracked.map((c) => c.path)) },
+      untracked.length > 0 && { label: "Ignore…", onClick: () => ignore(ignorePatterns) },
+      { label: "Delete…", danger: true, disabled: list.every((c) => c.status === Status.StatusDeleted), onClick: () => deleteFiles(list) },
+      { separator: true },
+      !!lists && { label: "Move to Another Changelist…", shortcut: "F6", disabled: paths.length === 0, onClick: () => moveToList(paths, fromList) },
+      {
+        label: "Shelve Changes…",
+        disabled: paths.length === 0,
+        onClick: () => shelvePaths(root, paths, { name: isList ? node.name : undefined, changelist: lists?.lists?.find((l) => l.id === fromList)?.name }),
+      },
+      { label: "Create Patch…", disabled: paths.length === 0, onClick: () => createPatchFrom(paths) },
+      !!change && { separator: true },
+      !!change && { label: "Show History", onClick: () => runAction("history.file", root, change.path) },
+      !!change && change.status !== Status.StatusDeleted && { label: "Jump to Source", shortcut: "F4", onClick: () => runAction("file.open", root, change.path) },
+      !!lists && { separator: true },
+      isList && { label: "Set Active Changelist", disabled: !!node.active, onClick: () => setActiveList(node.listId!) },
+      !!lists && { label: "New Changelist…", onClick: newChangelist },
+      isList && { label: "Edit Changelist…", onClick: () => editChangelist(node) },
+      isList && { label: "Delete Changelist…", disabled: node.listId === "default", onClick: () => deleteChangelist(node) },
+    ];
+    showContextMenu(e, items);
+  };
+
+  const selectedActionable = () => (selectedRow ? actionable(selectedRow.node) : []);
+
+  const changesShortcuts = active && tab === "changes";
+  useHotkey("alt+mod+z", () => {
+    const paths = selectedActionable().map((c) => c.path);
+    if (paths.length > 0) rollbackPaths(root, paths);
+  }, changesShortcuts);
+  useHotkey("f6", () => {
+    const paths = selectedActionable().map((c) => c.path);
+    const node = selectedRow?.node;
+    const from = node?.kind === "root" ? node.listId : node?.change ? listOf(node.change.path) : undefined;
+    if (paths.length > 0) moveToList(paths, from || undefined);
+  }, changesShortcuts && !!lists);
+  useHotkey("mod+d", () => openDiff(selectedRow), changesShortcuts);
+  useHotkey("f4", () => selectedChange && selectedChange.status !== Status.StatusDeleted && runAction("file.open", root, selectedChange.path), changesShortcuts);
+  useHotkey("alt+mod+k", () => commitRef.current(true), active);
 
   // ---- shortcuts ---------------------------------------------------------
 
   useEffect(() => {
     if (!active) return;
     const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector(".dialog-backdrop")) return;
       const mod = isMac ? e.metaKey : e.ctrlKey;
-      if (mod && e.key === "Enter") {
+      if (mod && e.key === "Enter" && !e.altKey && !e.shiftKey) {
         e.preventDefault();
-        commit();
+        commitRef.current(false);
       } else if (e.key === "Escape" && mode === "dialog") {
         // Let Monaco close its own widgets (find, etc.) first.
         if (e.defaultPrevented || (e.target as HTMLElement)?.closest?.(".monaco-editor")) return;
         e.preventDefault();
         onClose?.();
-      } else if (e.key === "F7") {
+      } else if (e.key === "F7" && tab === "changes") {
         e.preventDefault();
         diffRef.current?.goToDiff(e.shiftKey ? "previous" : "next");
       } else if ((mod && e.key.toLowerCase() === "r") || e.key === "F5") {
@@ -214,7 +615,24 @@ export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [active, mode, commit, onClose, refresh]);
+  }, [active, mode, onClose, refresh, tab]);
+
+  // ---- action bus --------------------------------------------------------
+
+  useEffect(
+    () =>
+      registerWorkspace({
+        root,
+        mode,
+        refresh: () => refreshRef.current(),
+        commitAndPush: () => {
+          setTab("changes");
+          commitRef.current(true);
+        },
+        showShelf: mode === "tool" ? () => setTab("shelf") : undefined,
+      }),
+    [root, mode],
+  );
 
   // ---- splitter ----------------------------------------------------------
 
@@ -238,121 +656,228 @@ export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted
   const subject = message.split("\n", 1)[0];
   const subjectTooLong = subject.length > SUBJECT_LIMIT;
   const branchLabel = branch ? (branch.detached ? `detached at ${branch.oid.slice(0, 8)}` : branch.head) : "";
+  const commitLabel = committing ? "Committing…" : `${amend ? "Amend Commit" : "Commit"}${pushArmed ? " and Push…" : ""}`;
+  const selectionText = `${selectedCount} of ${checkablePaths.length} ${mode === "dialog" ? (checkablePaths.length === 1 ? "file " : "files ") : ""}selected${partialCount > 0 ? ` (${partialCount} partially)` : ""}`;
+
+  const commitButton = (
+    <span className="qc-split">
+      <button className="primary" onClick={() => commit(false)} disabled={!canCommit} title={`${isMac ? "⌘" : "Ctrl+"}Enter`}>
+        {commitLabel}
+      </button>
+      <button className="primary qc-split-arrow" onClick={showCommitMenu} disabled={committing} title="More commit actions" aria-label="More commit actions">
+        ▾
+      </button>
+    </span>
+  );
 
   return (
     <div className={`commit-workspace mode-${mode}`}>
-      <div className="main">
-        <div className="left" style={{ width: leftWidth }}>
-          <div className="toolbar">
-            <button className="icon-btn" title={`Refresh (${isMac ? "⌘R" : "Ctrl+R"})`} onClick={refresh}>
-              <Refresh />
-            </button>
-            <button
-              className={`icon-btn ${grouping === "directory" ? "active" : ""}`}
-              title="Group by directory"
-              onClick={() => setGrouping(grouping === "directory" ? "flat" : "directory")}
-            >
-              <FolderTree />
-            </button>
-            <span className="sep" />
-            <button className="icon-btn" title="Expand all" onClick={() => setCollapsed(new Set())}>
-              <ExpandAll />
-            </button>
-            <button className="icon-btn" title="Collapse all" onClick={() => setCollapsed(new Set(allContainerIds(roots).filter((id) => !id.startsWith("root:"))))}>
-              <CollapseAll />
-            </button>
-          </div>
+      {mode === "tool" && (
+        <div className="qc-tabs" role="tablist">
+          <button role="tab" aria-selected={tab === "changes"} className={`qc-tab ${tab === "changes" ? "active" : ""}`} onClick={() => setTab("changes")}>
+            Local Changes
+          </button>
+          <button role="tab" aria-selected={tab === "shelf"} className={`qc-tab ${tab === "shelf" ? "active" : ""}`} onClick={() => setTab("shelf")}>
+            Shelf
+          </button>
+        </div>
+      )}
 
-          <div className="tree-wrap">
-            {loadError ? (
-              <div className="empty error-text">{loadError}</div>
-            ) : loaded && changes.length === 0 ? (
-              <div className="empty">No changes</div>
-            ) : (
-              <ChangesTree
-                rows={rows}
-                checked={checked}
-                selectedId={selectedId}
-                collapsed={collapsed}
-                onSelect={setSelectedId}
-                onToggleCheck={toggleCheck}
-                onToggleCollapse={toggleCollapse}
-              />
-            )}
-          </div>
+      {mode === "tool" && tab === "shelf" && (
+        <div className="qc-pane">
+          <ShelfView root={root} dark={dark} visible={active} />
+        </div>
+      )}
 
-          <div className="message-area">
-            <div className="message-header">
-              <label className="toggle">
-                <input type="checkbox" checked={amend} onChange={(e) => toggleAmend(e.target.checked)} disabled={!hasHead} />
-                Amend
-              </label>
-              <span className={`subject-len ${subjectTooLong ? "warn" : ""}`} title={`Keep the first line under ${SUBJECT_LIMIT} characters`}>
-                {subject.length > 0 && `${subject.length}`}
-              </span>
-            </div>
-            <textarea
-              ref={messageRef}
-              className="message"
-              placeholder="Commit Message"
-              value={message}
-              spellCheck
-              onChange={(e) => setMessage(e.target.value)}
-            />
-            {mode === "tool" && (
-              <div className="tool-commit-bar">
-                <span className="selection">
-                  {selectedCount} of {checkablePaths.length} selected
-                </span>
-                <span className="spacer" />
-                <button className="primary" onClick={commit} disabled={!canCommit} title={`${isMac ? "⌘" : "Ctrl+"}Enter`}>
-                  {committing ? "Committing…" : amend ? "Amend Commit" : "Commit"}
+      <div className="qc-pane" hidden={tab !== "changes"}>
+        <div className="main">
+          <div className="left" style={{ width: leftWidth }}>
+            <div className="toolbar">
+              <button className="icon-btn" title={`Refresh (${isMac ? "⌘R" : "Ctrl+R"})`} onClick={refresh}>
+                <Refresh />
+              </button>
+              <button className="icon-btn" title={`Rollback (${hotkeyLabel("alt+mod+z")})`} disabled={selectedActionable().length === 0} onClick={() => rollbackPaths(root, selectedActionable().map((c) => c.path))}>
+                <RollbackIcon />
+              </button>
+              {lists && (
+                <button className="icon-btn" title="New Changelist…" onClick={newChangelist}>
+                  <Plus />
                 </button>
+              )}
+              <button
+                className="icon-btn"
+                title="Shelve Changes…"
+                disabled={selectedActionable().length === 0}
+                onClick={() => {
+                  const node = selectedRow?.node;
+                  const isList = node?.kind === "root" && !!node.listId;
+                  shelvePaths(root, selectedActionable().map((c) => c.path), { name: isList ? node!.name : undefined });
+                }}
+              >
+                <ShelveIcon />
+              </button>
+              <span className="sep" />
+              <button
+                className={`icon-btn ${grouping === "directory" ? "active" : ""}`}
+                title="Group by directory"
+                onClick={() => setGrouping(grouping === "directory" ? "flat" : "directory")}
+              >
+                <FolderTree />
+              </button>
+              <span className="sep" />
+              <button className="icon-btn" title="Expand all" onClick={() => setCollapsed(new Set())}>
+                <ExpandAll />
+              </button>
+              <button className="icon-btn" title="Collapse all" onClick={() => setCollapsed(new Set(allContainerIds(roots).filter((id) => !isRootId(id))))}>
+                <CollapseAll />
+              </button>
+            </div>
+
+            <div className="tree-wrap">
+              {loadError ? (
+                <div className="empty error-text">{loadError}</div>
+              ) : loaded && changes.length === 0 && (lists?.lists?.length ?? 0) <= 1 ? (
+                <div className="empty">No changes</div>
+              ) : (
+                <ChangesTree
+                  rows={rows}
+                  checked={checked}
+                  partial={partialPaths}
+                  selectedId={selectedId}
+                  collapsed={collapsed}
+                  onSelect={setSelectedId}
+                  onToggleCheck={toggleCheck}
+                  onToggleCollapse={toggleCollapse}
+                  onContextMenu={openMenu}
+                  onOpen={openDiff}
+                  onDropOnList={
+                    lists
+                      ? async (id, paths) => {
+                          try {
+                            const next = await ChangesService.MoveToChangelist(root, paths, id);
+                            if (next) setLists(next);
+                          } catch (err) {
+                            notifyError("Could not move the files", err);
+                          }
+                        }
+                      : undefined
+                  }
+                />
+              )}
+            </div>
+
+            <div className="message-area">
+              <div className="message-header">
+                <span className="qc-message-tools">
+                  <label className="toggle">
+                    <input type="checkbox" checked={amend} onChange={(e) => toggleAmend(e.target.checked)} disabled={!hasHead} />
+                    Amend
+                  </label>
+                  <label className="toggle" title="Add a Signed-off-by trailer (git commit -s)">
+                    <input type="checkbox" checked={signOff} onChange={(e) => setSignOff(e.target.checked)} />
+                    Sign-off
+                  </label>
+                  <button className={`link ${showAuthor ? "active" : ""}`} onClick={() => setShowAuthor(!showAuthor)} title="Commit as another author (--author)">
+                    Author…
+                  </button>
+                  <button className="icon-btn" title="Recent commit messages" onClick={showMessageHistory}>
+                    <History />
+                  </button>
+                </span>
+                <span className={`subject-len ${subjectTooLong ? "warn" : ""}`} title={`Keep the first line under ${SUBJECT_LIMIT} characters`}>
+                  {subject.length > 0 && `${subject.length}`}
+                </span>
               </div>
-            )}
+              {showAuthor && (
+                <div className="qc-author">
+                  <input value={author} placeholder="Name <email@example.com>" onChange={(e) => setAuthor(e.target.value)} spellCheck={false} aria-label="Author" />
+                  <button className="icon-btn" title="Use the configured author" onClick={() => (setAuthor(""), setShowAuthor(false))}>
+                    ✕
+                  </button>
+                </div>
+              )}
+              <textarea
+                ref={messageRef}
+                className="message"
+                placeholder="Commit Message"
+                value={message}
+                spellCheck
+                onChange={(e) => setMessage(e.target.value)}
+              />
+              {mode === "tool" && (
+                <div className="tool-commit-bar">
+                  <span className="selection">{selectionText}</span>
+                  <span className="spacer" />
+                  {commitButton}
+                </div>
+              )}
+            </div>
           </div>
+
+          <div className="splitter" onMouseDown={startResize} />
+
+          <DiffView
+            ref={diffRef}
+            root={root}
+            change={selectedChange}
+            version={version}
+            dark={dark}
+            inclusion={inclusion}
+            onInclusionChange={onInclusionChange}
+            onHunksLoaded={onHunksLoaded}
+            onRollback={onRollbackPart}
+            onNavigateFile={onNavigateFile}
+          />
         </div>
 
-        <div className="splitter" onMouseDown={startResize} />
+        {commitError && (
+          <div className="commit-error" role="alert">
+            <pre>{commitError}</pre>
+            <button className="icon-btn" title="Dismiss" onClick={() => setCommitError(null)}>
+              ✕
+            </button>
+          </div>
+        )}
+        {notice && !commitError && (
+          <div className="commit-notice" role="status">
+            <span>{notice}</span>
+            <button className="icon-btn" title="Dismiss" onClick={() => setNotice(null)}>
+              ✕
+            </button>
+          </div>
+        )}
 
-        <DiffView ref={diffRef} root={root} change={selectedChange} version={version} dark={dark} />
+        {mode === "dialog" && (
+          <footer className="bottom-bar">
+            <span className="repo-info" title={root}>
+              <strong>{root.slice(root.lastIndexOf("/") + 1)}</strong>
+              {branchLabel && <span className="branch">{branchLabel}</span>}
+            </span>
+            <span className="selection">{selectionText}</span>
+            <span className="spacer" />
+            <button onClick={onClose} disabled={committing}>
+              Cancel
+            </button>
+            {commitButton}
+          </footer>
+        )}
       </div>
-
-      {commitError && (
-        <div className="commit-error" role="alert">
-          <pre>{commitError}</pre>
-          <button className="icon-btn" title="Dismiss" onClick={() => setCommitError(null)}>
-            ✕
-          </button>
-        </div>
-      )}
-      {notice && !commitError && (
-        <div className="commit-notice" role="status">
-          <span>{notice}</span>
-          <button className="icon-btn" title="Dismiss" onClick={() => setNotice(null)}>
-            ✕
-          </button>
-        </div>
-      )}
-
-      {mode === "dialog" && (
-        <footer className="bottom-bar">
-          <span className="repo-info" title={root}>
-            <strong>{root.slice(root.lastIndexOf("/") + 1)}</strong>
-            {branchLabel && <span className="branch">{branchLabel}</span>}
-          </span>
-          <span className="selection">
-            {selectedCount} of {checkablePaths.length} {checkablePaths.length === 1 ? "file" : "files"} selected
-          </span>
-          <span className="spacer" />
-          <button onClick={onClose} disabled={committing}>
-            Cancel
-          </button>
-          <button className="primary" onClick={commit} disabled={!canCommit} title={`${isMac ? "⌘" : "Ctrl+"}Enter`}>
-            {committing ? "Committing…" : amend ? "Amend Commit" : "Commit"}
-          </button>
-        </footer>
-      )}
     </div>
   );
 }
+
+const RollbackIcon = () => (
+  <svg width={14} height={14} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M5.5 3.5L2.5 6.5l3 3" />
+    <path d="M3 6.5h6.5a4 4 0 010 8H7" />
+  </svg>
+);
+
+const ShelveIcon = () => (
+  <svg width={14} height={14} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M2 10.5h12v3H2z" />
+    <path d="M8 2.5v6" />
+    <path d="M5.5 6l2.5 2.5L10.5 6" />
+  </svg>
+);
+

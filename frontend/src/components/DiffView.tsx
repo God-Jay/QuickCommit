@@ -1,9 +1,11 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { GitService } from "../../bindings/quickcommit";
-import type { Change, DiffContent } from "../../bindings/quickcommit/internal/git/models";
+import { ChangesService } from "../../bindings/quickcommit";
+import type { Change, DiffContent, FileHunks, FileSelection, Hunk } from "../../bindings/quickcommit/internal/git/models";
 import { languageFor, monaco } from "../monaco";
 import { ArrowDown, ArrowUp } from "../icons";
 import { errorMessage, usePersistentState } from "../util";
+import { hunkAnchor, hunkRange, hunkState, hunksSelection, lineIncluded, linesSelection, setHunk, setLines, type Inclusion } from "./changes/selection";
+import "./changes/changes.css";
 
 export interface DiffViewHandle {
   goToDiff(target: "next" | "previous"): void;
@@ -15,13 +17,22 @@ interface Props {
   /** Bumped after a refresh so the open file is reloaded from disk. */
   version: number;
   dark: boolean;
+  /** What the commit takes of this file. Without it the diff has no checkboxes. */
+  inclusion?: Inclusion;
+  onInclusionChange?: (path: string, fh: FileHunks, inc: Inclusion) => void;
+  /** Called with every diff loaded, so selections can be checked against its hash. */
+  onHunksLoaded?: (path: string, fh: FileHunks) => void;
+  /** Roll back part of the file; `what` describes it for the confirmation. */
+  onRollback?: (path: string, sel: FileSelection, what: string) => void;
+  /** F7 past the last change: move to the next (or previous) file. Returns false at the end of the list. */
+  onNavigateFile?: (dir: "next" | "previous") => boolean;
 }
 
 type Load =
   | { kind: "empty" }
   | { kind: "loading" }
   | { kind: "error"; message: string }
-  | { kind: "ready"; diff: DiffContent };
+  | { kind: "ready"; diff: DiffContent; hunks: FileHunks };
 
 const STATUS_LABEL: Record<string, string> = {
   modified: "Modified",
@@ -32,8 +43,15 @@ const STATUS_LABEL: Record<string, string> = {
   conflict: "Conflict",
 };
 
-/** Side-by-side or unified diff of one file: HEAD on the left, working tree on the right. */
-export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView({ root, change, version, dark }, ref) {
+const { GUTTER_GLYPH_MARGIN, GUTTER_LINE_DECORATIONS } = monaco.editor.MouseTargetType;
+
+/**
+ * Side-by-side or unified diff of one file: HEAD on the left, working tree on
+ * the right. With an inclusion it shows a checkbox per hunk in the gutter and
+ * one per changed line next to the line numbers, plus a rollback button per hunk.
+ */
+export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView(props, ref) {
+  const { root, change, version, dark, inclusion } = props;
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<monaco.editor.IStandaloneDiffEditor | null>(null);
   const [load, setLoad] = useState<Load>({ kind: "empty" });
@@ -41,9 +59,43 @@ export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView({ ro
   const [ignoreWhitespace, setIgnoreWhitespace] = usePersistentState("qc.diff.ignoreWhitespace", false);
   const [collapseUnchanged, setCollapseUnchanged] = usePersistentState("qc.diff.collapseUnchanged", false);
 
-  useImperativeHandle(ref, () => ({
-    goToDiff: (target) => editor.current?.goToDiff(target),
-  }));
+  // Monaco handlers are registered once; they read the current state from here.
+  const live = useRef({ props, hunks: null as FileHunks | null });
+  live.current.props = props;
+  live.current.hunks = load.kind === "ready" ? load.hunks : null;
+  const pendingJump = useRef<"first" | "last">("first");
+
+  const anchors = (): number[] => {
+    const e = editor.current;
+    const fh = live.current.hunks;
+    let list: number[];
+    if (fh && (fh.hunks?.length ?? 0) > 0) list = fh.hunks!.map(hunkAnchor);
+    else list = (e?.getLineChanges() ?? []).map((c) => Math.max(1, c.modifiedStartLineNumber));
+    return [...new Set(list)].sort((a, b) => a - b);
+  };
+
+  const reveal = (line: number) => {
+    const m = editor.current?.getModifiedEditor();
+    if (!m) return;
+    m.setPosition({ lineNumber: line, column: 1 });
+    m.revealLineInCenter(line);
+  };
+
+  const goToDiff = (target: "next" | "previous") => {
+    const e = editor.current;
+    if (!e) return;
+    const list = anchors();
+    const pos = e.getModifiedEditor().getPosition()?.lineNumber ?? 0;
+    const found = target === "next" ? list.find((a) => a > pos) : [...list].reverse().find((a) => a < pos);
+    if (found !== undefined) return reveal(found);
+    pendingJump.current = target === "next" ? "first" : "last";
+    if (live.current.props.onNavigateFile?.(target)) return;
+    if (list.length > 0) reveal(target === "next" ? list[0] : list[list.length - 1]);
+  };
+  const goRef = useRef(goToDiff);
+  goRef.current = goToDiff;
+
+  useImperativeHandle(ref, () => ({ goToDiff: (t) => goRef.current(t) }));
 
   // Create the editor once.
   useEffect(() => {
@@ -59,11 +111,100 @@ export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView({ ro
       fontSize: 13,
       lineHeight: 20,
       renderMarginRevertIcon: false,
+      renderIndicators: false,
+      glyphMargin: true,
+      lineDecorationsWidth: 16,
       useInlineViewWhenSpaceIsLimited: false,
       diffAlgorithm: "advanced",
     });
     editor.current = e;
+    const mod = e.getModifiedEditor();
+    const orig = e.getOriginalEditor();
+
+    const findLine = (side: "+" | "-", line: number): [Hunk, number] | null => {
+      for (const h of live.current.hunks?.hunks ?? []) {
+        const i = (h.lines ?? []).findIndex((l) => l.kind === side && (side === "+" ? l.newLine : l.oldLine) === line);
+        if (i >= 0) return [h, i];
+      }
+      return null;
+    };
+    const linesIn = (side: "+" | "-", ed: monaco.editor.ICodeEditor): [Hunk, number][] => {
+      const out: [Hunk, number][] = [];
+      for (const s of ed.getSelections() ?? []) {
+        for (let l = s.startLineNumber; l <= s.endLineNumber; l++) {
+          const hit = findLine(side, l);
+          if (hit) out.push(hit);
+        }
+      }
+      return out;
+    };
+    const toggleLines = (lines: [Hunk, number][], on?: boolean) => {
+      const { props: p, hunks: fh } = live.current;
+      if (!fh || !fh.selectable || !p.inclusion || !p.onInclusionChange || lines.length === 0) return;
+      const value = on ?? !lineIncluded(lines[0][0], lines[0][1], p.inclusion);
+      p.onInclusionChange(fh.path, fh, setLines(fh, p.inclusion, lines, value));
+    };
+    const rollbackLines = (lines: [Hunk, number][]) => {
+      const { props: p, hunks: fh } = live.current;
+      if (!fh || !fh.selectable || !p.onRollback || lines.length === 0) return;
+      p.onRollback(fh.path, linesSelection(fh, lines), lines.length === 1 ? "the selected line" : `${lines.length} selected lines`);
+    };
+
+    const onGutter = (side: "+" | "-", ed: monaco.editor.ICodeEditor) =>
+      ed.onMouseDown((ev) => {
+        const t = ev.target;
+        const line = t.position?.lineNumber;
+        if (!line) return;
+        const { props: p, hunks: fh } = live.current;
+        if (!fh || !fh.selectable) return;
+        if (t.type === GUTTER_GLYPH_MARGIN && side === "+") {
+          const h = (fh.hunks ?? []).find((x) => hunkAnchor(x) === line);
+          if (!h) return;
+          const el = t.element as HTMLElement | null;
+          const rollback = el?.classList.contains("qc-hunk-rollback") || (!el?.classList.contains("qc-hunk-check") && t.detail.glyphMarginLane === monaco.editor.GlyphMarginLane.Right);
+          if (rollback) p.onRollback?.(fh.path, hunksSelection(fh, [h]), `the change at ${hunkRange(h)}`);
+          else if (p.inclusion && p.onInclusionChange) p.onInclusionChange(fh.path, fh, setHunk(fh, p.inclusion, h, hunkState(h, p.inclusion) !== "checked"));
+          ev.event.preventDefault();
+        } else if (t.type === GUTTER_LINE_DECORATIONS) {
+          const hit = findLine(side, line);
+          if (hit) {
+            toggleLines([hit]);
+            ev.event.preventDefault();
+          }
+        }
+      });
+    const subs = [onGutter("+", mod), onGutter("-", orig)];
+
+    // Context menu and keys on both sides.
+    for (const [side, ed] of [["+", mod], ["-", orig]] as const) {
+      ed.addAction({
+        id: "qc.includeLines",
+        label: "Include Selected Lines in Commit",
+        contextMenuGroupId: "1_qc",
+        contextMenuOrder: 1,
+        precondition: undefined,
+        run: () => toggleLines(linesIn(side, ed), true),
+      });
+      ed.addAction({
+        id: "qc.excludeLines",
+        label: "Exclude Selected Lines from Commit",
+        contextMenuGroupId: "1_qc",
+        contextMenuOrder: 2,
+        run: () => toggleLines(linesIn(side, ed), false),
+      });
+      ed.addAction({
+        id: "qc.rollbackLines",
+        label: "Rollback Selected Lines…",
+        contextMenuGroupId: "1_qc",
+        contextMenuOrder: 3,
+        run: () => rollbackLines(linesIn(side, ed)),
+      });
+      ed.addCommand(monaco.KeyCode.F7, () => goRef.current("next"));
+      ed.addCommand(monaco.KeyMod.Shift | monaco.KeyCode.F7, () => goRef.current("previous"));
+    }
+
     return () => {
+      subs.forEach((s) => s.dispose());
       const model = e.getModel();
       e.dispose();
       model?.original.dispose();
@@ -92,10 +233,11 @@ export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView({ ro
     }
     let stale = false;
     setLoad((prev) => (prev.kind === "ready" && prev.diff.path === change.path ? prev : { kind: "loading" }));
-    GitService.FileDiff(root, change)
-      .then((diff) => {
-        if (stale || !diff) return;
-        setLoad({ kind: "ready", diff });
+    ChangesService.FileHunks(root, change)
+      .then((res) => {
+        if (stale || !res?.diff || !res.hunks) return;
+        setLoad({ kind: "ready", diff: res.diff, hunks: res.hunks });
+        live.current.props.onHunksLoaded?.(change.path, res.hunks);
       })
       .catch((err) => !stale && setLoad({ kind: "error", message: errorMessage(err) }));
     return () => {
@@ -121,13 +263,80 @@ export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView({ ro
     prev?.original.dispose();
     prev?.modified.dispose();
     if (!sameFile) {
-      // Jump to the first change once the diff has been computed.
+      // Jump to the first (or, coming back with ⇧F7, the last) change once the diff is laid out.
+      const where = pendingJump.current;
+      pendingJump.current = "first";
       const sub = e.onDidUpdateDiff(() => {
         sub.dispose();
-        e.goToDiff("next");
+        const list = anchors();
+        if (list.length > 0) reveal(where === "first" ? list[0] : list[list.length - 1]);
+        else e.goToDiff("next");
       });
     }
   }, [load]);
+
+  // Checkboxes, rollback buttons and dimmed excluded lines.
+  const decos = useRef<{ mod?: monaco.editor.IEditorDecorationsCollection; orig?: monaco.editor.IEditorDecorationsCollection }>({});
+  useEffect(() => {
+    const e = editor.current;
+    if (!e) return;
+    const mod = e.getModifiedEditor();
+    const orig = e.getOriginalEditor();
+    decos.current.mod ??= mod.createDecorationsCollection();
+    decos.current.orig ??= orig.createDecorationsCollection();
+    const modList: monaco.editor.IModelDeltaDecoration[] = [];
+    const origList: monaco.editor.IModelDeltaDecoration[] = [];
+    const fh = load.kind === "ready" ? load.hunks : null;
+    const modModel = mod.getModel();
+    const origModel = orig.getModel();
+    const sameModel = load.kind === "ready" && modModel?.uri.path === `/${load.diff.path}`;
+    if (fh && fh.selectable && sameModel && modModel && origModel) {
+      const checkable = !!inclusion && !!props.onInclusionChange;
+      const point = (line: number) => new monaco.Range(line, 1, line, 1);
+      const whole = (m: monaco.editor.ITextModel, line: number) => new monaco.Range(line, 1, line, m.getLineMaxColumn(line));
+      for (const h of fh.hunks ?? []) {
+        const anchor = hunkAnchor(h);
+        if (anchor > modModel.getLineCount()) continue;
+        if (checkable) {
+          const st = hunkState(h, inclusion!);
+          modList.push({
+            range: point(anchor),
+            options: {
+              glyphMarginClassName: `qc-glyph qc-hunk-check qc-${st}`,
+              glyphMarginHoverMessage: { value: st === "checked" ? "Exclude this change from the commit" : "Include this change in the commit" },
+              glyphMargin: { position: monaco.editor.GlyphMarginLane.Left },
+            },
+          });
+        }
+        if (props.onRollback) {
+          modList.push({
+            range: point(anchor),
+            options: {
+              glyphMarginClassName: "qc-glyph qc-hunk-rollback",
+              glyphMarginHoverMessage: { value: "Rollback this change" },
+              glyphMargin: { position: monaco.editor.GlyphMarginLane.Right },
+            },
+          });
+        }
+        if (!checkable) continue;
+        (h.lines ?? []).forEach((l, i) => {
+          const on = lineIncluded(h, i, inclusion!);
+          const [list, m, line] = l.kind === "+" ? [modList, modModel, l.newLine] : [origList, origModel, l.oldLine];
+          if (line < 1 || line > m.getLineCount()) return;
+          list.push({
+            range: whole(m, line),
+            options: {
+              linesDecorationsClassName: `qc-line-check ${on ? "qc-checked" : "qc-unchecked"}`,
+              linesDecorationsTooltip: on ? "Exclude this line from the commit" : "Include this line in the commit",
+              inlineClassName: on ? undefined : "qc-excluded",
+            },
+          });
+        });
+      }
+    }
+    decos.current.mod.set(modList);
+    decos.current.orig.set(origList);
+  }, [load, inclusion, props.onInclusionChange, props.onRollback]);
 
   const showEditor = load.kind === "ready" && !load.diff.binary && !load.diff.tooLarge && !load.diff.submodule;
   let placeholder = "";
@@ -138,13 +347,20 @@ export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView({ ro
   else if (load.diff.binary) placeholder = "Binary file — no text preview";
   else if (load.diff.tooLarge) placeholder = "File is too large to preview";
 
+  let summary = "";
+  if (load.kind === "ready" && inclusion && typeof inclusion === "object") {
+    const hs = load.hunks.hunks ?? [];
+    const n = hs.filter((h) => hunkState(h, inclusion) !== "unchecked").length;
+    summary = `${n} of ${hs.length} ${hs.length === 1 ? "change" : "changes"} included`;
+  }
+
   return (
     <section className="diff">
       <header className="diff-toolbar">
-        <button className="icon-btn" title="Previous change (⇧F7)" onClick={() => editor.current?.goToDiff("previous")} disabled={!showEditor}>
+        <button className="icon-btn" title="Previous change (⇧F7)" onClick={() => goToDiff("previous")} disabled={!showEditor}>
           <ArrowUp />
         </button>
-        <button className="icon-btn" title="Next change (F7)" onClick={() => editor.current?.goToDiff("next")} disabled={!showEditor}>
+        <button className="icon-btn" title="Next change (F7)" onClick={() => goToDiff("next")} disabled={!showEditor}>
           <ArrowDown />
         </button>
         <span className="sep" />
@@ -161,6 +377,7 @@ export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView({ ro
           Collapse unchanged
         </label>
         <span className="diff-title">
+          {summary && <span className="qc-diff-summary">{summary}</span>}
           {change && (
             <>
               <span className={`badge st-${change.status}`}>{STATUS_LABEL[change.status] ?? change.status}</span>

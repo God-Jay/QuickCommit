@@ -8,6 +8,7 @@ func featureServices(core *Core) []application.Service {
 	_ = core
 	return []application.Service{
 		// --- Local changes: partial commit, rollback, changelists, shelve (M1) ---
+		application.NewService(&ChangesService{core: core}),
 
 		// --- Log and history operations (M2.1, M2.2) ---
 

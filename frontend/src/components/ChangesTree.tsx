@@ -8,18 +8,27 @@ const OVERSCAN = 8;
 interface Props {
   rows: Row[];
   checked: Set<string>;
+  /** Files with only some hunks or lines included: shown half-checked. */
+  partial?: Set<string>;
   selectedId: string | null;
   collapsed: Set<string>;
   onSelect: (id: string) => void;
   onToggleCheck: (paths: string[], check: boolean) => void;
   onToggleCollapse: (id: string, collapse?: boolean) => void;
+  /** Right click on a row (it is selected first). */
+  onContextMenu?: (row: Row, e: React.MouseEvent) => void;
+  /** Double click or Enter on a file. */
+  onOpen?: (row: Row) => void;
+  /** Files dragged onto a changelist root. */
+  onDropOnList?: (listId: string, paths: string[]) => void;
 }
 
 /** A virtualized, keyboard-driven tree of changed files with tri-state checkboxes. */
-export function ChangesTree({ rows, checked, selectedId, collapsed, onSelect, onToggleCheck, onToggleCollapse }: Props) {
+export function ChangesTree({ rows, checked, partial, selectedId, collapsed, onSelect, onToggleCheck, onToggleCollapse, onContextMenu, onOpen, onDropOnList }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [height, setHeight] = useState(400);
+  const [dropId, setDropId] = useState<string | null>(null);
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -44,7 +53,7 @@ export function ChangesTree({ rows, checked, selectedId, collapsed, onSelect, on
   const toggleNode = (row: Row) => {
     const files = nodeFiles(row.node);
     if (files.length === 0) return;
-    onToggleCheck(files, checkState(row.node, checked) !== "checked");
+    onToggleCheck(files, checkState(row.node, checked, partial) !== "checked");
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -85,7 +94,17 @@ export function ChangesTree({ rows, checked, selectedId, collapsed, onSelect, on
         if (row) toggleNode(row);
         break;
       case "Enter":
-        if (row && row.node.children.length > 0) onToggleCollapse(row.node.id);
+        if (!row) return;
+        if (row.node.children.length > 0) onToggleCollapse(row.node.id);
+        else if (row.node.kind === "file") onOpen?.(row);
+        break;
+      case "ContextMenu":
+        if (!row || !onContextMenu) return;
+        {
+          const el = ref.current?.querySelector<HTMLElement>(".row.selected");
+          const r = el?.getBoundingClientRect();
+          onContextMenu(row, { clientX: (r?.left ?? 0) + 40, clientY: (r?.bottom ?? 0), preventDefault: () => {} } as React.MouseEvent);
+        }
         break;
       default:
         return;
@@ -110,21 +129,46 @@ export function ChangesTree({ rows, checked, selectedId, collapsed, onSelect, on
         {rows.slice(first, last).map((row, i) => {
           const index = first + i;
           const { node } = row;
-          const state = checkState(node, checked);
+          const state = checkState(node, checked, partial);
           const hasChildren = node.children.length > 0;
           const open = hasChildren && !collapsed.has(node.id);
           const disabled = nodeFiles(node).length === 0;
           const status = node.change?.status;
+          const isList = node.kind === "root" && node.listId !== undefined && node.listId !== "";
           return (
             <div
               key={node.id}
               role="treeitem"
               aria-selected={node.id === selectedId}
               aria-expanded={hasChildren ? open : undefined}
-              className={`row ${node.id === selectedId ? "selected" : ""}`}
+              className={`row ${node.id === selectedId ? "selected" : ""} ${dropId === node.id ? "qc-drop" : ""}`}
               style={{ top: index * ROW_HEIGHT, height: ROW_HEIGHT, paddingLeft: 4 + row.depth * 16 }}
-              onMouseDown={() => onSelect(node.id)}
-              onDoubleClick={() => hasChildren && onToggleCollapse(node.id)}
+              title={node.kind === "root" && node.comment ? node.comment : undefined}
+              draggable={node.kind !== "root" && nodeFiles(node).length > 0 && !!onDropOnList}
+              onDragStart={(e) => {
+                e.dataTransfer.setData("application/x-qc-paths", JSON.stringify(row.node.kind === "file" && row.node.change ? [row.node.change.path] : nodeFiles(row.node)));
+                e.dataTransfer.effectAllowed = "move";
+              }}
+              onDragOver={(e) => {
+                if (!isList || !e.dataTransfer.types.includes("application/x-qc-paths")) return;
+                e.preventDefault();
+                setDropId(node.id);
+              }}
+              onDragLeave={() => dropId === node.id && setDropId(null)}
+              onDrop={(e) => {
+                setDropId(null);
+                const raw = e.dataTransfer.getData("application/x-qc-paths");
+                if (!isList || !raw) return;
+                e.preventDefault();
+                onDropOnList?.(node.listId!, JSON.parse(raw) as string[]);
+              }}
+              onMouseDown={(e) => e.button === 0 && onSelect(node.id)}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                onSelect(node.id);
+                onContextMenu?.(row, e);
+              }}
+              onDoubleClick={() => (hasChildren ? onToggleCollapse(node.id) : node.kind === "file" && onOpen?.(row))}
             >
               <span
                 className={`chevron ${open ? "open" : ""} ${hasChildren ? "" : "hidden"}`}
@@ -157,7 +201,7 @@ export function ChangesTree({ rows, checked, selectedId, collapsed, onSelect, on
                   <Folder />
                 </span>
               ) : null}
-              <span className={`name ${node.kind} ${status ? `st-${status}` : ""}`}>{node.name}</span>
+              <span className={`name ${node.kind} ${status ? `st-${status}` : ""} ${node.active ? "qc-active-list" : ""}`}>{node.name}</span>
               {node.change?.origPath && <span className="hint">← {node.change.origPath}</span>}
               {node.hint && <span className="hint">{node.hint}</span>}
               {node.kind !== "file" && (
@@ -165,6 +209,7 @@ export function ChangesTree({ rows, checked, selectedId, collapsed, onSelect, on
                   {countFiles(node)} {countFiles(node) === 1 ? "file" : "files"}
                 </span>
               )}
+              {node.kind === "root" && node.comment && <span className="qc-list-comment">{node.comment.split("\n", 1)[0]}</span>}
             </div>
           );
         })}

@@ -1,6 +1,7 @@
 package git
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -14,6 +15,13 @@ type CommitOptions struct {
 	Message string   `json:"message"`
 	Paths   []string `json:"paths"` // Change.Path of every checked file
 	Amend   bool     `json:"amend"`
+	// Author overrides the commit author ("Name <email>"); empty keeps git's.
+	Author string `json:"author"`
+	// SignOff adds a Signed-off-by trailer (git commit -s).
+	SignOff bool `json:"signOff"`
+	// Partial commits only the selected hunks and lines of these files. A
+	// path listed here and in Paths is committed partially.
+	Partial []FileSelection `json:"partial"`
 }
 
 // CommitResult describes the commit that was made.
@@ -28,10 +36,10 @@ type CommitResult struct {
 //
 // The commit is built in a temporary index that starts as a copy of HEAD, so
 // whatever the user has staged with `git add` neither leaks into the commit
-// nor gets lost. After the commit, the real index is updated for the committed
-// paths only. This is also the base the per-hunk partial commit will build on:
-// it only needs to `git apply --cached` selected hunks into the same temporary
-// index instead of adding whole files.
+// nor gets lost. Whole files are added with `git add -A`; partially selected
+// files get a patch of the chosen lines applied with `git apply --cached`.
+// After the commit, the real index is reset to the new HEAD for the
+// committed paths only; the working tree keeps whatever was not committed.
 func (r *Repo) Commit(ctx context.Context, opts CommitOptions) (*CommitResult, error) {
 	if strings.TrimSpace(opts.Message) == "" {
 		return nil, errors.New("commit message is empty")
@@ -41,11 +49,11 @@ func (r *Repo) Commit(ctx context.Context, opts CommitOptions) (*CommitResult, e
 		return nil, errors.New("there is no commit to amend yet")
 	}
 
-	pathspecs, err := r.selectedPathspecs(ctx, opts.Paths)
+	sel, err := r.selection(ctx, opts.Paths, opts.Partial)
 	if err != nil {
 		return nil, err
 	}
-	if len(pathspecs) == 0 && !opts.Amend {
+	if sel.empty() && !opts.Amend {
 		return nil, errors.New("no changes selected")
 	}
 
@@ -55,11 +63,8 @@ func (r *Repo) Commit(ctx context.Context, opts CommitOptions) (*CommitResult, e
 	}
 	defer cleanup()
 	env := []string{"GIT_INDEX_FILE=" + index}
-
-	if len(pathspecs) > 0 {
-		if _, err := r.gitWith(ctx, env, nulJoin(pathspecs), "add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"); err != nil {
-			return nil, err
-		}
+	if err := sel.stage(ctx, r, env); err != nil {
+		return nil, err
 	}
 	if hasHead && !opts.Amend {
 		// `git diff --cached --quiet` exits 1 when there is a difference.
@@ -71,6 +76,12 @@ func (r *Repo) Commit(ctx context.Context, opts CommitOptions) (*CommitResult, e
 	args := []string{"commit", "-F", "-"}
 	if opts.Amend {
 		args = append(args, "--amend")
+	}
+	if opts.SignOff {
+		args = append(args, "--signoff")
+	}
+	if a := strings.TrimSpace(opts.Author); a != "" {
+		args = append(args, "--author="+a)
 	}
 	out, err := r.gitWith(ctx, env, []byte(opts.Message), args...)
 	if err != nil {
@@ -85,19 +96,79 @@ func (r *Repo) Commit(ctx context.Context, opts CommitOptions) (*CommitResult, e
 
 	// Bring the real index in line with the new HEAD for the committed paths,
 	// so they don't show up as staged reverts. Other paths keep their state.
-	if len(pathspecs) > 0 {
-		if _, err := r.gitWith(ctx, nil, nulJoin(pathspecs), "reset", "-q", "--pathspec-from-file=-", "--pathspec-file-nul"); err != nil {
+	// A partially committed file's index entry becomes the committed part;
+	// the rest of its changes stay in the working tree.
+	if touched := sel.touched(); len(touched) > 0 {
+		if _, err := r.gitWith(ctx, nil, nulJoin(touched), "reset", "-q", "--pathspec-from-file=-", "--pathspec-file-nul"); err != nil {
 			res.Warning = "committed, but updating the index failed: " + err.Error()
 		}
 	}
 	return res, nil
 }
 
-// selectedPathspecs maps the checked paths to the pathspecs to stage, using a
-// fresh status so a stale UI cannot commit something that no longer differs.
-func (r *Repo) selectedPathspecs(ctx context.Context, paths []string) ([]string, error) {
-	if len(paths) == 0 {
-		return nil, nil
+// CreatePatch returns a patch (with context, binary-safe) of the selected
+// files and lines against HEAD, the same content a commit would get.
+func (r *Repo) CreatePatch(ctx context.Context, paths []string, partial []FileSelection) ([]byte, error) {
+	sel, err := r.selection(ctx, paths, partial)
+	if err != nil {
+		return nil, err
+	}
+	if sel.empty() {
+		return nil, errors.New("no changes selected")
+	}
+	hasHead := r.HasHead(ctx)
+	index, cleanup, err := r.tempIndex(ctx, hasHead)
+	if err != nil {
+		return nil, err
+	}
+	defer cleanup()
+	env := []string{"GIT_INDEX_FILE=" + index}
+	if err := sel.stage(ctx, r, env); err != nil {
+		return nil, err
+	}
+	base, err := r.baseRev(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return r.gitWith(ctx, env, nil, diffArgs("--cached", "--binary", "-M", "-U3", base)...)
+}
+
+// selection is what to put into a temporary index: whole files and patches
+// of partially selected ones, checked against a fresh status.
+type selection struct {
+	pathspecs    []string // whole files, both sides of renames
+	patches      []byte   // zero-context patches for partial files
+	partialPaths []string
+}
+
+func (s *selection) empty() bool { return len(s.pathspecs) == 0 && len(s.patches) == 0 }
+
+func (s *selection) touched() []string {
+	return append(append([]string{}, s.pathspecs...), s.partialPaths...)
+}
+
+// stage writes the selection into the index named by env.
+func (s *selection) stage(ctx context.Context, r *Repo, env []string) error {
+	if len(s.pathspecs) > 0 {
+		if _, err := r.gitWith(ctx, env, nulJoin(s.pathspecs), "add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"); err != nil {
+			return err
+		}
+	}
+	if len(s.patches) > 0 {
+		if _, err := r.gitWith(ctx, env, s.patches, "apply", "--cached", "--unidiff-zero", "--whitespace=nowarn", "-"); err != nil {
+			return fmt.Errorf("could not apply the selected lines: %w", err)
+		}
+	}
+	return nil
+}
+
+// selection maps the checked paths and partial selections to what to stage,
+// using a fresh status and diff so a stale UI cannot commit something that
+// no longer matches what the user saw.
+func (r *Repo) selection(ctx context.Context, paths []string, partial []FileSelection) (*selection, error) {
+	sel := &selection{}
+	if len(paths) == 0 && len(partial) == 0 {
+		return sel, nil
 	}
 	changes, err := r.Status(ctx)
 	if err != nil {
@@ -107,9 +178,49 @@ func (r *Repo) selectedPathspecs(ctx context.Context, paths []string) ([]string,
 	for _, c := range changes {
 		byPath[c.Path] = c
 	}
-	var specs []string
-	seen := map[string]bool{}
+
+	isPartial := map[string]bool{}
+	for _, fs := range partial {
+		isPartial[fs.Path] = true
+	}
+	var whole []string
 	for _, p := range paths {
+		if !isPartial[p] {
+			whole = append(whole, p)
+		}
+	}
+	var patches bytes.Buffer
+	for _, fs := range partial {
+		c, ok := byPath[fs.Path]
+		if !ok {
+			return nil, fmt.Errorf("%s %w", fs.Path, ErrDiffChanged)
+		}
+		if c.Status == StatusConflict {
+			return nil, fmt.Errorf("%s has unresolved conflicts", fs.Path)
+		}
+		fh, err := r.FileHunks(ctx, c)
+		if err != nil {
+			return nil, err
+		}
+		if fs.Hash != "" && fs.Hash != fh.Hash {
+			return nil, fmt.Errorf("%s %w", fs.Path, ErrDiffChanged)
+		}
+		patch, full, err := fh.BuildPatch(fs.Hunks, true)
+		if err != nil {
+			return nil, err
+		}
+		switch {
+		case full:
+			whole = append(whole, fs.Path)
+		case patch != nil:
+			patches.Write(patch)
+			sel.partialPaths = append(sel.partialPaths, fs.Path)
+		}
+	}
+	sel.patches = patches.Bytes()
+
+	seen := map[string]bool{}
+	for _, p := range whole {
 		c, ok := byPath[p]
 		if !ok {
 			continue // changed back since the dialog loaded
@@ -120,11 +231,11 @@ func (r *Repo) selectedPathspecs(ctx context.Context, paths []string) ([]string,
 		for _, s := range c.pathspecs() {
 			if !seen[s] {
 				seen[s] = true
-				specs = append(specs, s)
+				sel.pathspecs = append(sel.pathspecs, s)
 			}
 		}
 	}
-	return specs, nil
+	return sel, nil
 }
 
 // tempIndex creates an index file holding HEAD's tree. It starts from a copy

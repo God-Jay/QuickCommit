@@ -3,7 +3,26 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as changes$0 from "./internal/changes/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as git$0 from "./internal/git/models.js";
+
+/**
+ * FileDiffHunks is a changed file's two sides plus its hunks.
+ */
+export interface FileDiffHunks {
+    "diff": git$0.DiffContent | null;
+    "hunks": git$0.FileHunks | null;
+}
+
+/**
+ * LocalChanges is everything the changes tree needs, read together.
+ */
+export interface LocalChanges {
+    "snapshot": git$0.Snapshot | null;
+    "changelists": changes$0.Changelists | null;
+}
 
 /**
  * OpEvent describes a running or finished operation.

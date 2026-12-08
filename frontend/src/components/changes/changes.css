@@ -1,0 +1,353 @@
+/* Local changes: diff gutter checkboxes, changelists, shelf, commit options. */
+
+/* ---- diff gutter ---- */
+
+.monaco-editor .qc-glyph {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.monaco-editor .qc-hunk-check::before {
+  content: "";
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--muted);
+  border-radius: 3px;
+  background: var(--input-bg);
+}
+
+.monaco-editor .qc-hunk-check.qc-checked::before {
+  border-color: var(--accent);
+  background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2l2.3 2.3 4.7-5' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 10px no-repeat;
+}
+
+.monaco-editor .qc-hunk-check.qc-mixed::before {
+  border-color: var(--accent);
+  background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 6h6' stroke='white' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") center / 10px no-repeat;
+}
+
+.monaco-editor .qc-hunk-rollback::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  opacity: 0.55;
+  background-color: var(--muted);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5.5 3.5L2.5 6.5l3 3' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M3 6.5h6.5a4 4 0 010 8H7' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") center / 12px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5.5 3.5L2.5 6.5l3 3' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M3 6.5h6.5a4 4 0 010 8H7' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") center / 12px no-repeat;
+}
+
+.monaco-editor .qc-hunk-rollback:hover::before {
+  opacity: 1;
+  background-color: var(--text);
+}
+
+.monaco-editor .qc-line-check {
+  cursor: pointer;
+}
+
+.monaco-editor .qc-line-check::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  box-sizing: border-box;
+  width: 9px;
+  height: 9px;
+  margin-top: -4.5px;
+  border: 1px solid var(--muted);
+  border-radius: 2px;
+  opacity: 0.7;
+}
+
+.monaco-editor .qc-line-check.qc-checked::before {
+  border-color: var(--accent);
+  background: var(--accent);
+  opacity: 0.85;
+}
+
+.monaco-editor .qc-line-check:hover::before {
+  opacity: 1;
+}
+
+.monaco-editor .qc-excluded {
+  opacity: 0.45;
+}
+
+.qc-diff-summary {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* ---- changes tree ---- */
+
+.tree .name.root.qc-active-list {
+  font-weight: 700;
+}
+
+.tree .row.qc-drop {
+  outline: 1px dashed var(--accent);
+  outline-offset: -1px;
+}
+
+.qc-list-comment {
+  color: var(--muted);
+  font-size: 12px;
+  margin-left: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- tool window tabs ---- */
+
+.qc-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+  flex: none;
+}
+
+.qc-tab {
+  height: 28px;
+  padding: 0 10px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+}
+
+.qc-tab:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.qc-tab.active {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+
+.qc-tab-count {
+  margin-left: 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.qc-pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.qc-pane[hidden] {
+  display: none;
+}
+
+/* ---- commit options ---- */
+
+.qc-message-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.qc-author {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.qc-author input {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--input-bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.qc-split {
+  display: inline-flex;
+}
+
+.qc-split > button:first-child {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.qc-split > button.qc-split-arrow {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border-left: 1px solid rgba(255, 255, 255, 0.35);
+  padding: 0 6px;
+  min-width: 0;
+}
+
+/* ---- dialogs ---- */
+
+.qc-file-list {
+  max-height: 260px;
+  overflow: auto;
+  margin: 8px 0;
+  padding: 4px 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--input-bg);
+  font-size: 12px;
+}
+
+.qc-file-list .qc-file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.qc-file-list .qc-file .muted {
+  margin-left: auto;
+}
+
+.qc-field-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0;
+}
+
+.qc-field-row select,
+.qc-field-row input[type="text"],
+.qc-field-row textarea {
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--input-bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.qc-field-row textarea {
+  height: auto;
+  padding: 4px 6px;
+  resize: vertical;
+}
+
+.qc-patch-preview {
+  width: 100%;
+  height: 320px;
+  margin: 0;
+  padding: 8px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--input-bg);
+  color: var(--text);
+  font: 12px/1.45 var(--mono);
+  white-space: pre;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.qc-dialog-diff {
+  height: 100%;
+  min-height: 300px;
+  display: flex;
+  flex-direction: column;
+}
+
+.qc-dialog-diff .revision-diff,
+.qc-dialog-diff .qc-content-diff {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+
+/* ---- shelf ---- */
+
+.qc-shelf {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.qc-shelf-left {
+  display: flex;
+  flex-direction: column;
+  min-width: 260px;
+  border-right: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.qc-shelf-list {
+  flex: 1;
+  overflow: auto;
+  outline: none;
+}
+
+.qc-shelf-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 8px;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.qc-shelf-row:hover {
+  background: var(--hover);
+}
+
+.qc-shelf-row.selected {
+  background: var(--selected-inactive);
+}
+
+.qc-shelf-list:focus .qc-shelf-row.selected {
+  background: var(--selected);
+}
+
+.qc-shelf-row .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.qc-shelf-row.entry .name {
+  font-weight: 500;
+}
+
+.qc-shelf-row .muted {
+  font-size: 12px;
+}
+
+.qc-shelf-right {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.qc-content-diff {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+
+.qc-content-diff .diff-editor {
+  position: absolute;
+  inset: 0;
+}
