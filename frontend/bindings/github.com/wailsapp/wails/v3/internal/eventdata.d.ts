@@ -10,11 +10,16 @@ import type { Events } from "@wailsio/runtime";
 import type * as main$0 from "../../../../../quickcommit/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import type * as git$0 from "../../../../../quickcommit/internal/git/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import type * as settings$0 from "../../../../../quickcommit/internal/settings/models.js";
 
 declare module "@wailsio/runtime" {
     namespace Events {
         interface CustomEvents {
+            "autofetch:failed": main$0.AutoFetchFailure;
+            "console:commands": git$0.CommandRecord[] | null;
             "op:done": main$0.OpEvent;
             "op:progress": main$0.OpEvent;
             "op:start": main$0.OpEvent;
