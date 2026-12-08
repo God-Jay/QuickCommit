@@ -111,7 +111,9 @@ export function BranchPanel({ root, branches, favorites, selected, onSelect, onT
 
   return (
     <div className="lg-branches">
-      <input className="input lg-branch-search" placeholder="Branches" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search branches" />
+      <div className="toolbar lg-pane-header">
+        <input className="input lg-branch-search" placeholder="Branches" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search branches" />
+      </div>
       <div className="lg-branch-tree" role="tree">
         {items.map((it) => {
           const isSel = !!it.ref && selected.length === 1 && selected[0] === it.ref;

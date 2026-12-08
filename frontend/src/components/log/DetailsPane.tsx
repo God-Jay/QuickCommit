@@ -25,10 +25,28 @@ interface Props {
 
 /** The right side of the Log: the selected commit's files and details, or the diff between two commits. */
 export function DetailsPane({ root, selection, dark, onShowCommit }: Props) {
-  if (selection.length === 0) return <div className="lg-details lg-empty muted">Select a commit to see its changes</div>;
+  if (selection.length === 0) return <Message text="Select a commit to see its changes" />;
   if (selection.length === 2) return <Comparison root={root} newer={selection[0].row} older={selection[1].row} dark={dark} />;
-  if (selection.length > 2) return <div className="lg-details lg-empty muted">{selection.length} commits selected</div>;
+  if (selection.length > 2) return <Message text={`${selection.length} commits selected`} />;
   return <CommitDetails root={root} hash={selection[0].row.commit.hash} dark={dark} onShowCommit={onShowCommit} />;
+}
+
+/** The pane's header row, level with the branch search and the Log filters. */
+function Header({ children }: { children?: React.ReactNode }) {
+  return (
+    <div className="toolbar lg-pane-header">
+      <span className="lg-pane-title">{children}</span>
+    </div>
+  );
+}
+
+function Message({ text, error }: { text: string; error?: boolean }) {
+  return (
+    <div className="lg-details">
+      <Header />
+      <div className={`lg-empty ${error ? "error-text" : "muted"}`}>{text}</div>
+    </div>
+  );
 }
 
 function fileMenu(root: string, f: CommitFileChange, open: () => void, e: React.MouseEvent) {
@@ -68,8 +86,8 @@ function CommitDetails({ root, hash, dark, onShowCommit }: { root: string; hash:
     };
   }, [root, hash]);
 
-  if (error) return <div className="lg-details lg-empty error-text">{error}</div>;
-  if (!d || d.hash !== hash) return <div className="lg-details lg-empty muted">Loading…</div>;
+  if (error) return <Message text={error} error />;
+  if (!d || d.hash !== hash) return <Message text="Loading…" />;
   const parent = d.parents?.[0] ?? "";
   const open = (f: CommitFileChange) =>
     openChangesDialog({ root, title: `${shortHash(d.hash)} ${firstLineOf(d.message)}`, files: d.files ?? [], from: parent, to: d.hash, dark, initial: f.path });
@@ -77,11 +95,11 @@ function CommitDetails({ root, hash, dark, onShowCommit }: { root: string; hash:
 
   return (
     <div className="lg-details">
+      <Header>
+        {d.files?.length ?? 0} file{d.files?.length === 1 ? "" : "s"} changed
+        {(d.parents?.length ?? 0) > 1 && <span className="muted"> · compared with the first parent</span>}
+      </Header>
       <div className="lg-details-files">
-        <div className="lg-section-title">
-          {d.files?.length ?? 0} file{d.files?.length === 1 ? "" : "s"} changed
-          {(d.parents?.length ?? 0) > 1 && <span className="muted"> · compared with the first parent</span>}
-        </div>
         <FileTree files={d.files ?? []} selected={selected} onSelect={(f) => setSelected(f.path)} onOpen={open} openOnClick onContextMenu={(f, e) => fileMenu(root, f, () => open(f), e)} />
       </div>
       <div className="lg-details-info selectable">
@@ -163,11 +181,11 @@ function Comparison({ root, newer, older, dark }: { root: string; newer: LogRow;
   const open = (f: CommitFileChange) => files && openChangesDialog({ root, title, files, from, to, dark, initial: f.path });
   return (
     <div className="lg-details">
+      <Header>
+        {title}
+        {files && <span className="muted"> · {files.length} files</span>}
+      </Header>
       <div className="lg-details-files">
-        <div className="lg-section-title">
-          {title}
-          {files && <span className="muted"> · {files.length} files</span>}
-        </div>
         {error ? (
           <div className="lg-empty error-text">{error}</div>
         ) : files ? (

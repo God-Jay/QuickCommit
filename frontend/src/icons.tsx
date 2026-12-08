@@ -8,6 +8,8 @@ const svg = (size: number, children: React.ReactNode) => (
 );
 
 export const Chevron = ({ size = 12 }: P) => svg(size, <path d="M6 4l4 4-4 4" />);
+export const ChevronDown = ({ size = 12 }: P) => svg(size, <path d="M4 6l4 4 4-4" />);
+export const Minimize = ({ size = 14 }: P) => svg(size, <path d="M3.5 8h9" />);
 export const Refresh = ({ size = 14 }: P) => svg(size, <><path d="M13 8a5 5 0 1 1-1.5-3.6" /><path d="M13 2.5v3h-3" /></>);
 export const ExpandAll = ({ size = 14 }: P) => svg(size, <><path d="M4 6l4 4 4-4" /><path d="M4 2.5h8" /></>);
 export const CollapseAll = ({ size = 14 }: P) => svg(size, <><path d="M4 10l4-4 4 4" /><path d="M4 13.5h8" /></>);

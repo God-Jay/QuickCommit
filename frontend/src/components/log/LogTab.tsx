@@ -248,23 +248,6 @@ export function LogTab({ root, filter, onFilterChange, onOpenTab, visible, activ
 
   return (
     <div className="lg-tab">
-      <div className="toolbar lg-toolbar">
-        <button className={`icon-btn ${showBranches ? "active" : ""}`} title="Show branches" onClick={() => setShowBranches(!showBranches)}>
-          <BranchesIcon />
-        </button>
-        <FilterBar filter={filter} onChange={onFilterChange} branches={branches} userEmail={data.query?.userEmail ?? ""} />
-        <span className="spacer" />
-        <span className="muted lg-count">
-          {data.loading && !data.query ? "Loading…" : `${total.toLocaleString()} commit${total === 1 ? "" : "s"}`}
-          {data.query?.filtered ? " · filtered" : ""}
-        </span>
-        <button className="icon-btn" title="Refresh (⌘R)" onClick={() => data.refresh()}>
-          <Refresh />
-        </button>
-        <button className={`icon-btn ${showDetails ? "active" : ""}`} title="Show details" onClick={() => setShowDetails(!showDetails)}>
-          <DetailsIcon />
-        </button>
-      </div>
       <div className="lg-body">
         {showBranches && (
           <>
@@ -290,6 +273,23 @@ export function LogTab({ root, filter, onFilterChange, onOpenTab, visible, activ
           </>
         )}
         <div className="lg-center">
+          <div className="toolbar lg-toolbar">
+            <button className={`icon-btn ${showBranches ? "active" : ""}`} title="Show branches" onClick={() => setShowBranches(!showBranches)}>
+              <BranchesIcon />
+            </button>
+            <FilterBar filter={filter} onChange={onFilterChange} branches={branches} userEmail={data.query?.userEmail ?? ""} />
+            <span className="spacer" />
+            <span className="muted lg-count">
+              {data.loading && !data.query ? "Loading…" : `${total.toLocaleString()} commit${total === 1 ? "" : "s"}`}
+              {data.query?.filtered ? " · filtered" : ""}
+            </span>
+            <button className="icon-btn" title="Refresh (⌘R)" onClick={() => data.refresh()}>
+              <Refresh />
+            </button>
+            <button className={`icon-btn ${showDetails ? "active" : ""}`} title="Show details" onClick={() => setShowDetails(!showDetails)}>
+              <DetailsIcon />
+            </button>
+          </div>
           {data.error ? (
             <div className="lg-empty error-text">{data.error}</div>
           ) : data.query && total === 0 ? (

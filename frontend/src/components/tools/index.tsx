@@ -10,6 +10,7 @@ import { openApplyPatch, openCreatePatch, type PatchOpts } from "./PatchDialogs"
 import { openSettings } from "./SettingsDialog";
 import { openStashCreate } from "./StashDialog";
 import { openVcsPopup } from "./VcsPopup";
+import { openWorktrees } from "./WorktreesDialog";
 
 registerAction("stash.create", (root: string) => openStashCreate(root));
 registerAction("stash.list", (root: string) => {
@@ -21,6 +22,7 @@ registerAction("patch.create", (root: string, opts?: PatchOpts) => openCreatePat
 registerAction("patch.apply", (root: string) => openApplyPatch(root));
 registerAction("vcs.popup", (root: string) => openVcsPopup(root));
 registerAction("settings.open", () => openSettings());
+registerAction("worktrees.open", (root: string) => openWorktrees(root));
 registerAction("checks.beforeCommit", (root: string, paths: string[]) => beforeCommit(root, paths ?? []));
 
 // Background fetch failures: one toast per failure streak, in the main window only.
@@ -40,6 +42,6 @@ if (document.documentElement.dataset.view === "main") {
 export { ConsoleWindow } from "./ConsoleWindow";
 export { GearIcon, ConsoleIcon, StashIcon } from "./icons";
 export { MoreMenu } from "./MoreMenu";
-export { openWorktrees } from "./WorktreesDialog";
+export { openWorktrees };
 export { StashWindow } from "./StashWindow";
 export { openSettings };

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { ChevronDown } from "../../icons";
 
 /**
  * A toolbar button that opens a small panel under it. Clicking outside or
@@ -53,7 +54,9 @@ export function PopoverButton({
     <>
       <button ref={btn} className={`lg-filter-btn ${active ? "active" : ""} ${className}`} title={title} onClick={() => setOpen(!open)}>
         {label}
-        <span className="caret">▾</span>
+        <span className="caret">
+          <ChevronDown size={11} />
+        </span>
       </button>
       {open && (
         <div ref={panel} className="lg-popover" style={{ left: pos.left, top: pos.top }}>

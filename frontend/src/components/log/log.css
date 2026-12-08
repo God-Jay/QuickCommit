@@ -154,7 +154,7 @@
 }
 
 .lg-filter-btn.active { color: var(--text); background: var(--selected-inactive); }
-.lg-filter-btn .caret { font-size: 9px; }
+.lg-filter-btn .caret { display: inline-flex; color: var(--muted); }
 .lg-filter-label { overflow: hidden; text-overflow: ellipsis; }
 .lg-reset { font-size: 12px; white-space: nowrap; }
 
@@ -281,7 +281,7 @@
   flex-direction: column;
 }
 
-.lg-branch-search { margin: 6px; height: 24px; }
+.lg-branch-search { flex: 1; min-width: 0; height: 24px; }
 
 .lg-branch-tree {
   flex: 1;
@@ -348,6 +348,18 @@
 
 .selectable, .selectable * { user-select: text; -webkit-user-select: text; }
 
+/* Header row of the branch panel and the details pane: same height as the
+   Log toolbar, so the three tops line up. */
+.lg-pane-header { gap: 6px; }
+.lg-pane-title {
+  min-width: 0;
+  padding: 0 2px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .lg-section-title {
   flex: none;
   padding: 5px 8px;

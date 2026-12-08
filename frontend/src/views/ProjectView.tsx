@@ -36,8 +36,11 @@ export function ProjectView({ project, active, dark }: Props) {
     (id: string, show?: boolean) => {
       const def = toolWindows.find((t) => t.id === id);
       if (!def) return;
-      if (def.side === "left") setLeftTool(show ?? leftTool !== id ? id : null);
-      else setBottomTool(show ?? bottomTool !== id ? id : null);
+      const current = def.side === "left" ? leftTool : bottomTool;
+      if (show === false && current !== id) return; // hiding a window that isn't shown
+      const next = (show ?? current !== id) ? id : null;
+      if (def.side === "left") setLeftTool(next);
+      else setBottomTool(next);
     },
     [leftTool, bottomTool, setLeftTool, setBottomTool],
   );
@@ -47,7 +50,7 @@ export function ProjectView({ project, active, dark }: Props) {
   toggleRef.current = toggle;
   useEffect(() => {
     const prev = toolWindowOpeners.get(root);
-    toolWindowOpeners.set(root, (id) => toggleRef.current(id, true));
+    toolWindowOpeners.set(root, (id, show) => toggleRef.current(id, show));
     return () => {
       if (prev) toolWindowOpeners.set(root, prev);
       else toolWindowOpeners.delete(root);
@@ -128,9 +131,10 @@ export function ProjectView({ project, active, dark }: Props) {
   );
 }
 
-/** Per-project tool window openers, for the toolwindow.show action. */
-const toolWindowOpeners = new Map<string, (id: string) => void>();
-registerAction("toolwindow.show", (root: string, id: string) => toolWindowOpeners.get(root)?.(id));
+/** Per-project tool window toggles, for the toolwindow.show / toolwindow.hide actions. */
+const toolWindowOpeners = new Map<string, (id: string, show: boolean) => void>();
+registerAction("toolwindow.show", (root: string, id: string) => toolWindowOpeners.get(root)?.(id, true));
+registerAction("toolwindow.hide", (root: string, id: string) => toolWindowOpeners.get(root)?.(id, false));
 
 function ToolButton({ def, activeId, active, onToggle }: { def: ToolWindowDef; activeId: string | null; active: boolean; onToggle: (id: string) => void }) {
   useHotkey(def.hotkey, () => onToggle(def.id), active);

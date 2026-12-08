@@ -11,6 +11,7 @@
  * Known actions and their owners (keep this list current):
  *
  *   toolwindow.show   (root, id)                      ProjectView          — activate a tool window in a project tab
+ *   toolwindow.hide   (root, id)                      ProjectView          — hide a tool window if it is shown
  *   project.open      (root)                          MainApp              — switch to (or open) a project's tab
  *
  *   commit.open       (root)                          local changes        — focus the Commit tool window
@@ -54,6 +55,7 @@
  *   checks.beforeCommit (root, paths: string[]) => Promise<boolean>  conflicts & tools — run the before-commit checks; false = don't commit
  *   settings.open     ()                              conflicts & tools
  *   stash.list        (root)                          conflicts & tools    — show the Stash tool window
+ *   worktrees.open    (root)                          conflicts & tools    — Worktrees dialog
  */
 import { notify } from "./ui/toast";
 

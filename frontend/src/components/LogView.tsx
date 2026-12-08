@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import type { LogFilter } from "../../bindings/quickcommit/internal/git/models";
-import { registerAction, runAction } from "../actions";
-import { Close, Plus } from "../icons";
+import { hasAction, registerAction, runAction } from "../actions";
+import { ChevronDown, Close, Minimize, Plus } from "../icons";
+import { showContextMenu } from "../ui/ContextMenu";
 import { usePersistentState } from "../util";
 import { LogTab } from "./log/LogTab";
 import { emptyFilter, requestShow, showRequests, tabTitle, type LogTabState } from "./log/model";
@@ -97,6 +98,26 @@ export function LogView({ root, visible, active = visible, dark = false }: { roo
         ))}
         <button className="icon-btn" title="New Log tab" onClick={() => addTab()}>
           <Plus size={12} />
+        </button>
+        <button
+          className="icon-btn"
+          title="More"
+          aria-haspopup="menu"
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            showContextMenu({ clientX: r.left, clientY: r.bottom + 2 }, [
+              { label: "Open New Log Tab", onClick: () => addTab() },
+              hasAction("worktrees.open") && { label: "Worktrees…", onClick: () => runAction("worktrees.open", root) },
+              hasAction("settings.open") && { separator: true },
+              hasAction("settings.open") && { label: "Settings…", onClick: () => runAction("settings.open") },
+            ]);
+          }}
+        >
+          <ChevronDown size={12} />
+        </button>
+        <span className="spacer" />
+        <button className="icon-btn" title="Hide" onClick={() => runAction("toolwindow.hide", root, "git")}>
+          <Minimize size={14} />
         </button>
       </div>
       {tabs.map((t) => (
