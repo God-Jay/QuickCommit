@@ -59,7 +59,7 @@ func (r *Repo) ContinueOperation(ctx context.Context, message string, onLine fun
 		if strings.TrimSpace(message) == "" {
 			return fmt.Errorf("the merge commit needs a message")
 		}
-		_, err := run(ctx, r.Root, noEditor, []byte(message+"\n"), onLine, "commit", "--cleanup=strip", "-F", "-")
+		_, err := run(ctx, r.Root, noEditor, []byte(message+"\n"), onLine, "commit", "--cleanup=whitespace", "-F", "-")
 		return err
 	case StateRebasing:
 		_, err := r.GitProgress(ctx, noEditor, onLine, "rebase", "--continue")
