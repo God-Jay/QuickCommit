@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ProjectService, WindowService, type ProjectSummary } from "../../bindings/quickcommit";
 import { BranchStatus } from "../components/BranchStatus";
+import { CloneButton } from "../components/remote";
 import { relativeTime, shortPath, STATE_LABEL } from "../format";
 import { Close, Plus, Refresh } from "../icons";
 import { errorMessage } from "../util";
@@ -33,6 +34,7 @@ export function Home({ projects, onOpen, onReload }: Props) {
         <button className="icon-btn" title="Refresh" onClick={onReload}>
           <Refresh />
         </button>
+        <CloneButton />
         <button className="primary with-icon" onClick={add}>
           <Plus /> Add Project
         </button>

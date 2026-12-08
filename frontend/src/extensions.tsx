@@ -13,6 +13,7 @@ import type { ProjectSummary } from "../bindings/quickcommit";
 import { CommitWorkspace } from "./components/CommitWorkspace";
 import { LogView } from "./components/LogView";
 import { CommitIcon, LogIcon, ProjectIcon } from "./icons";
+import { RemoteBarItems } from "./components/remote"; // branches, remotes, fetch/pull/push (registers their actions)
 
 export interface ProjectContext {
   root: string;
@@ -81,6 +82,7 @@ export const projectBarItems: BarItemDef[] = [
   // --- Log (M2.1, M2.2) ---
 
   // --- Branches, remotes, fetch/pull/push (M2.3–M2.5) ---
+  { id: "remote", render: (c) => <RemoteBarItems root={c.root} active={c.active} /> },
 
   // --- History and files (M3.1, M3.2, M4) ---
 
