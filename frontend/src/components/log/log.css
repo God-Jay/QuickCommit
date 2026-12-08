@@ -354,9 +354,9 @@
 .lg-branch {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   height: 22px;
-  padding-right: 4px;
+  padding-right: 6px;
   white-space: nowrap;
   color: var(--text);
   cursor: default;
@@ -370,20 +370,7 @@
 .lg-branch.current .lg-branch-name { font-weight: 700; }
 .lg-branch-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
-.lg-star {
-  flex: none;
-  width: 20px;
-  height: 18px;
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: var(--muted);
-  opacity: 0;
-  font-size: 12px;
-}
-
-.lg-branch:hover .lg-star, .lg-star.on { opacity: 1; }
-.lg-star.on { color: var(--warn); }
+.lg-fav-icon { flex: none; width: 13px; text-align: center; font-size: 12px; line-height: 1; color: var(--warn); }
 
 /* details */
 

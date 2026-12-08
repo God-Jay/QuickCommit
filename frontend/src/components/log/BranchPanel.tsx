@@ -236,7 +236,7 @@ export function BranchPanel({ root, branches, favorites, selected, onSelect, onT
                 role="treeitem"
                 aria-selected={isSel}
                 className={`lg-branch ${isSel ? "selected" : ""} ${focused?.id === it.id ? "focused" : ""} ${it.kind === "group" ? "group" : ""} ${it.branch?.current ? "current" : ""}`}
-                style={{ paddingLeft: 6 + it.depth * 14 }}
+                style={{ paddingLeft: 4 + it.depth * 12 }}
                 title={it.branch ? it.branch.name + (it.branch.upstream ? ` → ${it.branch.upstream}` : "") : undefined}
                 // Like the IntelliJ Log: a click selects the row, a double click filters the Log by it.
                 onClick={() => {
@@ -258,20 +258,17 @@ export function BranchPanel({ root, branches, favorites, selected, onSelect, onT
                 ) : (
                   <span className="chevron" />
                 )}
-                {it.kind === "folder" ? <Folder size={13} /> : it.kind === "branch" || it.kind === "head" ? <BranchIcon size={13} /> : null}
+                {/* As in the IntelliJ Log, a favourite shows a star instead of the branch icon. */}
+                {it.kind === "folder" ? (
+                  <Folder size={13} />
+                ) : it.favorite ? (
+                  <span className="lg-fav-icon" aria-label="Favorite">
+                    ★
+                  </span>
+                ) : it.kind === "branch" || it.kind === "head" ? (
+                  <BranchIcon size={13} />
+                ) : null}
                 <span className="lg-branch-name">{it.label}</span>
-                {it.branch && (
-                  <button
-                    className={`lg-star ${it.favorite ? "on" : ""}`}
-                    title={it.favorite ? "Remove from Favorites" : "Add to Favorites"}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onToggleFavorite(it.branch!.name, !it.favorite);
-                    }}
-                  >
-                    {it.favorite ? "★" : "☆"}
-                  </button>
-                )}
               </div>
             );
           })}
