@@ -1,6 +1,7 @@
 package git
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -194,7 +195,7 @@ func TestRenameDeleteAndUpstream(t *testing.T) {
 	sh(t, r.Root, "git", "switch", "-q", "-c", "unmerged")
 	commitFile(t, r, "b.txt", "b\n", "only on unmerged")
 	sh(t, r.Root, "git", "switch", "-q", "main")
-	if err := r.SetFavoriteBranch("refs/heads/merged", true); err != nil {
+	if err := r.SetPopupFavorite("refs/heads/merged", true); err != nil {
 		t.Fatal(err)
 	}
 
@@ -204,7 +205,7 @@ func TestRenameDeleteAndUpstream(t *testing.T) {
 	if !r.RefExists(ctx, "refs/heads/renamed") || r.RefExists(ctx, "refs/heads/merged") {
 		t.Fatal("rename")
 	}
-	if fav := r.FavoriteBranches(); !reflect.DeepEqual(fav, []string{"refs/heads/renamed"}) {
+	if fav := r.PopupFavorites(); !reflect.DeepEqual(fav, []string{"renamed"}) {
 		t.Fatalf("favorites after rename = %v", fav)
 	}
 	if err := r.RenameBranch(ctx, "renamed", "unmerged"); err == nil {
@@ -227,7 +228,7 @@ func TestRenameDeleteAndUpstream(t *testing.T) {
 	if err := r.DeleteBranch(ctx, "renamed", false); err != nil {
 		t.Fatal(err)
 	}
-	if len(r.FavoriteBranches()) != 0 {
+	if len(r.PopupFavorites()) != 0 {
 		t.Fatal("deleted branch still a favourite")
 	}
 
@@ -301,10 +302,34 @@ func TestListBranches(t *testing.T) {
 	if !reflect.DeepEqual(l.Remotes, []string{"my/fork", "origin"}) {
 		t.Fatalf("remotes = %v", l.Remotes)
 	}
-	// IDE data stays out of the working tree.
-	r.SetFavoriteBranch("refs/heads/topic", true)
-	if _, err := os.Stat(filepath.Join(r.GitDir, "quickcommit", "favorite-branches.json")); err != nil {
+	// Favourites use the file shared with the Log's branch panel (short
+	// names, remote branches as remote/name), keep its other keys, and stay
+	// out of the working tree.
+	favPath := filepath.Join(r.GitDir, "quickcommit", "favorites.json")
+	os.MkdirAll(filepath.Dir(favPath), 0o755)
+	if err := os.WriteFile(favPath, []byte(`{"branches":["main"],"other":42}`), 0o644); err != nil {
 		t.Fatal(err)
+	}
+	if err := r.SetPopupFavorite("refs/heads/topic", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.SetPopupFavorite("refs/remotes/my/fork/feat/x", true); err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Branches []string `json:"branches"`
+		Other    int      `json:"other"`
+	}
+	b, _ := os.ReadFile(favPath)
+	if err := json.Unmarshal(b, &doc); err != nil || !reflect.DeepEqual(doc.Branches, []string{"main", "topic", "my/fork/feat/x"}) || doc.Other != 42 {
+		t.Fatalf("favorites.json = %s (%v)", b, err)
+	}
+	l, err = r.ListBranches(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(l.Favorites, []string{"refs/heads/main", "refs/heads/topic", "refs/remotes/my/fork/feat/x"}) {
+		t.Fatalf("favorites as refs = %v", l.Favorites)
 	}
 	if out := sh(t, dir, "git", "status", "--porcelain"); out != "" {
 		t.Fatalf("working tree touched: %q", out)

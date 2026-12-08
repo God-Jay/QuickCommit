@@ -125,7 +125,19 @@ func (r *Repo) ListBranches(ctx context.Context) (*BranchList, error) {
 			l.Recent = append(l.Recent, name)
 		}
 	}
-	l.Favorites = r.FavoriteBranches()
+	// favorites.json stores short names; the popup works with full refs.
+	l.Favorites = []string{}
+	favs := map[string]bool{}
+	for _, n := range r.PopupFavorites() {
+		favs[n] = true
+	}
+	for _, list := range [][]BranchEntry{l.Local, l.Remote} {
+		for _, b := range list {
+			if favs[b.Name] {
+				l.Favorites = append(l.Favorites, b.Ref)
+			}
+		}
+	}
 	return l, nil
 }
 

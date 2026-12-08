@@ -13,9 +13,8 @@ import (
 // IDE-level branch data (recent checkouts, favourites) lives in
 // <gitdir>/quickcommit/, never in the working tree.
 const (
-	recentBranchesFile   = "recent-branches.json"
-	favoriteBranchesFile = "favorite-branches.json"
-	maxRecentBranches    = 10
+	recentBranchesFile = "recent-branches.json"
+	maxRecentBranches  = 10
 )
 
 var branchPrefsMu sync.Mutex
@@ -109,24 +108,81 @@ func (r *Repo) AddRecentBranch(name string) {
 	r.writeBranchPrefs(recentBranchesFile, list)
 }
 
-// FavoriteBranches returns the starred refs (refs/heads/x, refs/remotes/o/x).
-func (r *Repo) FavoriteBranches() []string {
-	branchPrefsMu.Lock()
-	defer branchPrefsMu.Unlock()
-	list, _ := r.readBranchPrefs(favoriteBranchesFile)
-	return list
+// Favourite branches are shared with the Log's branch panel:
+// <gitdir>/quickcommit/favorites.json holds {"branches": ["main", "origin/x"]}
+// (short names; remote branches as <remote>/<branch>). Other keys in the
+// file are kept as they are.
+const popupFavoritesFile = "favorites.json"
+
+// readPopupFavorites returns the whole document and its branch list.
+func (r *Repo) readPopupFavorites() (map[string]json.RawMessage, []string) {
+	doc := map[string]json.RawMessage{}
+	names := []string{}
+	b, err := os.ReadFile(r.branchPrefsPath(popupFavoritesFile))
+	if err != nil || json.Unmarshal(b, &doc) != nil || doc == nil {
+		return map[string]json.RawMessage{}, names
+	}
+	if raw, ok := doc["branches"]; ok {
+		if json.Unmarshal(raw, &names) != nil || names == nil {
+			names = []string{}
+		}
+	}
+	return doc, names
 }
 
-// SetFavoriteBranch stars or unstars a ref.
-func (r *Repo) SetFavoriteBranch(ref string, favorite bool) error {
+func (r *Repo) writePopupFavorites(doc map[string]json.RawMessage, names []string) error {
+	raw, err := json.Marshal(names)
+	if err != nil {
+		return err
+	}
+	doc["branches"] = raw
+	p := r.branchPrefsPath(popupFavoritesFile)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return err
+	}
+	b, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := p + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, p)
+}
+
+// popupShortRef turns refs/heads/x into x and refs/remotes/o/x into o/x,
+// the names favorites.json uses.
+func popupShortRef(ref string) string {
+	if s, ok := strings.CutPrefix(ref, "refs/heads/"); ok {
+		return s
+	}
+	if s, ok := strings.CutPrefix(ref, "refs/remotes/"); ok {
+		return s
+	}
+	return ref
+}
+
+// PopupFavorites returns the starred branches' short names (main, origin/x).
+func (r *Repo) PopupFavorites() []string {
 	branchPrefsMu.Lock()
 	defer branchPrefsMu.Unlock()
-	list, _ := r.readBranchPrefs(favoriteBranchesFile)
-	list = slices.DeleteFunc(list, func(s string) bool { return s == ref })
+	_, names := r.readPopupFavorites()
+	return names
+}
+
+// SetPopupFavorite stars or unstars a branch, given as a full ref
+// (refs/heads/x, refs/remotes/o/x) or a short name.
+func (r *Repo) SetPopupFavorite(ref string, favorite bool) error {
+	name := popupShortRef(ref)
+	branchPrefsMu.Lock()
+	defer branchPrefsMu.Unlock()
+	doc, names := r.readPopupFavorites()
+	names = slices.DeleteFunc(names, func(s string) bool { return s == name })
 	if favorite {
-		list = append(list, ref)
+		names = append(names, name)
 	}
-	return r.writeBranchPrefs(favoriteBranchesFile, list)
+	return r.writePopupFavorites(doc, names)
 }
 
 // renameInLists follows a local branch rename in the recent and favourite lists.
@@ -141,13 +197,13 @@ func (r *Repo) renameInLists(from, to string) {
 		}
 		r.writeBranchPrefs(recentBranchesFile, list)
 	}
-	if list, ok := r.readBranchPrefs(favoriteBranchesFile); ok {
-		for i := range list {
-			if list[i] == "refs/heads/"+from {
-				list[i] = "refs/heads/" + to
+	if doc, names := r.readPopupFavorites(); slices.Contains(names, from) {
+		for i := range names {
+			if names[i] == from {
+				names[i] = to
 			}
 		}
-		r.writeBranchPrefs(favoriteBranchesFile, list)
+		r.writePopupFavorites(doc, names)
 	}
 }
 
@@ -158,7 +214,7 @@ func (r *Repo) removeFromLists(name string) {
 	if list, ok := r.readBranchPrefs(recentBranchesFile); ok {
 		r.writeBranchPrefs(recentBranchesFile, slices.DeleteFunc(list, func(s string) bool { return s == name }))
 	}
-	if list, ok := r.readBranchPrefs(favoriteBranchesFile); ok {
-		r.writeBranchPrefs(favoriteBranchesFile, slices.DeleteFunc(list, func(s string) bool { return s == "refs/heads/"+name }))
+	if doc, names := r.readPopupFavorites(); slices.Contains(names, name) {
+		r.writePopupFavorites(doc, slices.DeleteFunc(names, func(s string) bool { return s == name }))
 	}
 }

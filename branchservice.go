@@ -187,7 +187,7 @@ func (s *BranchService) SetFavorite(ctx context.Context, root, ref string, favor
 	if err != nil {
 		return err
 	}
-	return r.SetFavoriteBranch(ref, favorite)
+	return r.SetPopupFavorite(ref, favorite)
 }
 
 // Merge merges a branch into the current one.
