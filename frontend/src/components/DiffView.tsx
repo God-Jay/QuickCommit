@@ -389,7 +389,7 @@ export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView(prop
         </span>
       </header>
       <div className="diff-body">
-        <div ref={host} className="diff-editor" style={{ visibility: showEditor ? "visible" : "hidden" }} />
+        <div ref={host} className="diff-editor" style={{ display: showEditor ? "block" : "none" }} />
         {!showEditor && <div className={`diff-placeholder ${load.kind === "error" ? "error" : ""}`}>{placeholder}</div>}
       </div>
     </section>

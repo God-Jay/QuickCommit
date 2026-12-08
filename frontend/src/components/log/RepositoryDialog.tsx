@@ -192,7 +192,7 @@ export function FileViewer({ root, rev, path, dark }: { root: string; rev: strin
 
   return (
     <div className="revision-diff">
-      <div ref={host} className="diff-editor" style={{ visibility: note ? "hidden" : "visible" }} />
+      <div ref={host} className="diff-editor" style={{ display: note ? "none" : "block" }} />
       {note && <div className="diff-placeholder">{note}</div>}
     </div>
   );

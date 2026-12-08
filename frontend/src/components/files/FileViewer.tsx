@@ -313,7 +313,7 @@ export function FileViewer({ root, tab, dark, active, reveal: revealReq }: Props
     <div className="hf-viewer">
       <div className="hf-viewer-body">
         {blame && editorRef.current && !note && <BlameGutter root={root} tab={tab} blame={blame} editor={editorRef.current} tick={tick} />}
-        <div ref={host} className="hf-editor" style={{ visibility: note ? "hidden" : "visible" }} />
+        <div ref={host} className="hf-editor" style={{ display: note ? "none" : "block" }} />
         {note && <div className="diff-placeholder">{note}</div>}
       </div>
       {popup && (

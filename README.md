@@ -49,8 +49,10 @@ The commit never uses your own index (`git add` state):
    signing behave as in a terminal.
 4. The real index is reset to the new HEAD for the committed paths only.
 
-Per-hunk partial commits (next milestone) slot into step 2: `git apply --cached`
-the chosen hunks into the same temporary index.
+For a partial commit (some hunks or lines of a file), step 2 instead builds a
+patch from the selection and runs `git apply --cached --unidiff-zero` into the
+temporary index, after checking the file's diff hasn't changed since it was
+shown.
 
 ## Develop
 
@@ -86,8 +88,14 @@ frontend/src/
 
 The plan and priorities are in [docs/goland-git-features.md](docs/goland-git-features.md).
 
-## Not done yet
+## Features
 
-See the implementation order in [docs/goland-git-features.md](docs/goland-git-features.md):
-next are the Git log (graph, details, actions), the branch popup actions,
-push / pull / fetch, and file history with annotate.
+Everything in [docs/goland-git-features.md](docs/goland-git-features.md) M0–M5:
+hunk/line commits, rollback, changelists, shelf; the Git log with graph,
+filters, details and history operations (cherry-pick, revert, reset,
+interactive rebase…); branch popup with smart checkout; fetch / pull / push /
+Update Project with credential prompts; merge, rebase, remotes, clone, tags;
+project file tree with a read-only viewer, change markers, Go to File and Find
+in Files; file history and annotate; three-way conflict resolution and
+continue / abort banners; stash, patches, worktrees, the ⌃V operations popup,
+the Git console, settings, auto-fetch and before-commit checks.

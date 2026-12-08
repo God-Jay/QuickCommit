@@ -17,22 +17,14 @@ QuickCommit 要**替代 GoLand 里的整套 Git 功能**。用户现在主要靠
 
 ---
 
-## 当前代码状态（2026-12-08，分支 feat/m0-app-shell，未提交）
+## 当前代码状态（2026-12-08，分支 feat/m0-app-shell）
 
-技术栈：Go + Wails v3.1.0 + React/TypeScript + Monaco（裁剪过的，不带语言服务）。**M0 整体形态已完成**：
+M0–M5 已全部实现并合并（各功能区由并行子代理开发，再统一合并、验证）。技术栈不变：Go + Wails v3.1.0 + React/TypeScript + Monaco。
 
-- **首页**：项目卡片（分支、ahead/behind、改动/未跟踪/冲突数、仓库状态、最近提交），添加（选文件夹）/移除，卡片上可直接打开项目或弹提交窗口
-- **项目 tab**：可同时打开多个项目，重启后恢复；左侧工具窗口条（Project 占位、Commit ⌘0），底部 Git 工具窗口（⌘9，暂为最近 500 条提交的列表，带分支/远程/标签标记）；顶部分支控件 + 只读分支弹窗（本地/远程分支、搜索、跟踪信息）
-- **Commit 工具窗口**：原模态提交界面装进 tab，提交后不关闭、自动刷新
-- **模态提交窗口**：⌘K 或卡片上的 Commit… 打开独立窗口，提交或 Esc 后关闭
-- **菜单栏图标**：点击弹出项目面板（分支、ahead/behind、改动数），点项目打开主窗口对应 tab；右键菜单 Open / Quit；关闭主窗口后应用留在菜单栏
-- **文件监听**：macOS 用 FSEvents（每个仓库一个递归流），其他平台用 fsnotify；`.git` 里只关心 HEAD、index、refs 等；200ms 去抖、最长 1s
-- **命令行**：`quickcommit [path]`、`quickcommit commit [path]`；主模式单实例，第二次启动把参数交给已运行的实例
-- 代码位置：`core.go`（项目、仓库缓存、监听、事件）、`projectservice.go` / `gitservice.go` / `windowservice.go`（前端调用的服务）、`internal/project`（项目列表持久化，存在用户配置目录，可用 `QUICKCOMMIT_CONFIG_DIR` 覆盖）、`internal/watch`、`internal/git`（status 带分支信息、log、branches、仓库状态）；前端 `views/`（MainApp、Home、ProjectView、TrayPanel、CommitDialog）和 `components/`
-
-**提交原理**：从 HEAD 建一个临时 index（先复制真实 index 以保留 stat 信息，再 `read-tree -m HEAD`），对勾选的路径执行 `git add -A`，然后带着 `GIT_INDEX_FILE` 执行 `git commit -F -`，最后只把已提交路径的真实 index `reset` 到新的 HEAD。用户自己的暂存区完全不受影响。按 hunk 提交时，把“add 整个文件”换成对临时 index 执行 `git apply --cached` 即可。
-
-已知不足：新增文件的 diff 左侧会多显示一行空行；非 UTF-8 文本当作二进制处理；菜单栏图标、多窗口、单实例只在原生应用里有，server 模式下测不到。
+- **结构**：后端每个功能区一个服务（`changesservice.go`、`logservice.go`、`branchservice.go`、`remoteservice.go`、`filesservice.go`、`historyservice.go`、`conflictservice.go`、`toolsservice.go`），在 `services.go` 注册；git 操作都在 `internal/git`，另有 `internal/changes`（Changelist、Shelf）、`internal/askpass`、`internal/checks`、`internal/settings`。前端功能区在 `frontend/src/components/<区域>/`，通过 `extensions.tsx`（工具窗口、顶栏按钮、横幅）和 `actions.ts`（动作总线）接入。
+- **已在界面里验证过**（server 模式 + 测试仓库）：按 hunk 部分提交、Push 到 bare 远程、分支弹窗、Smart Checkout、三栏合并解决冲突并完成 merge、Project 文件树和只读查看器、Go to File、Annotate、⌃V 操作弹窗、Stash 创建/Pop、Git Console、设置对话框、Log 右键菜单。
+- **未在界面里逐项验证**：交互式 rebase、Reset、Cherry-pick 等 Log 操作，Pull/Update Project、Clone、远程管理、标签、Changelist、Shelf、回滚、文件历史、Find in Files、补丁、Worktree、提交前检查、自动 fetch（这些都有 Go 单元测试）；认证弹窗、菜单栏图标、多窗口、单实例只能在原生应用里测。
+- **已知限制**：hunk 级 Changelist 未做；重命名/二进制/子模块文件只能整文件提交；合并工具不处理 delete/modify 和二进制冲突（用 Accept Yours/Theirs）；交互式 rebase 不支持跨 merge commit；Windows 的 askpass 脚本未测试。
 
 ---
 

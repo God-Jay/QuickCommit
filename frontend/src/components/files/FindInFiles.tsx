@@ -320,7 +320,7 @@ function Preview({ root, path, line }: { root: string; path: string; line: FindL
         {path}:{line.line}
       </div>
       <div className="hf-preview-body">
-        <div ref={host} className="hf-editor" style={{ visibility: note ? "hidden" : "visible" }} />
+        <div ref={host} className="hf-editor" style={{ display: note ? "none" : "block" }} />
         {note && <div className="diff-placeholder">{note}</div>}
       </div>
     </div>

@@ -90,7 +90,7 @@ export function RevisionDiff({ root, path, oldPath, from, to, dark, sideBySide =
 
   return (
     <div className="revision-diff">
-      <div ref={host} className="diff-editor" style={{ visibility: note ? "hidden" : "visible" }} />
+      <div ref={host} className="diff-editor" style={{ display: note ? "none" : "block" }} />
       {note && <div className="diff-placeholder">{note}</div>}
     </div>
   );

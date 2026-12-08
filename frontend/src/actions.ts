@@ -30,11 +30,21 @@
  *   update.project    (root)                          branches & remotes   — ⌘T
  *   branch.new        (root, startPoint?: string)     branches & remotes
  *   branch.checkout   (root, name: string)            branches & remotes   — smart checkout
+ *   merge.open        (root, branch?)                 branches & remotes
+ *   rebase.open       (root, onto?)                   branches & remotes
+ *   tag.new           (root, commit?)                 branches & remotes
+ *   revision.checkout (root)                          branches & remotes   — Checkout Tag or Revision…
+ *   branch.compare    (root, base, other)             branches & remotes
+ *   diff.worktree     (root, ref)                     branches & remotes   — Show Diff with Working Tree
+ *   update.run        (root, rebase: boolean)         branches & remotes
+ *   remotes.open      (root)                          branches & remotes
+ *   clone.open        ()                              branches & remotes
  *
  *   history.file      (root, path)                    history & files      — Show History
  *   annotate.file     (root, path, line?)             history & files      — open file with annotations
  *   file.open         (root, path, line?)             history & files      — read-only viewer
  *   diff.revisions    (root, {path?, from, to})       history & files      — compare two revisions
+ *   compare.branches  (root, a?, b?)                  history & files      — files changed between two refs
  *
  *   conflicts.open    (root)                          conflicts & tools    — conflict list / merge tool
  *   stash.create      (root)                          conflicts & tools
