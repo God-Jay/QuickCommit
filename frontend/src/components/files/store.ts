@@ -147,6 +147,7 @@ export interface FileList {
 
 const lists = new Map<string, ReturnType<typeof createStore<FileList | null>>>();
 const loading = new Map<string, Promise<FileList | null>>();
+const again = new Set<string>();
 
 function listStore(root: string) {
   let s = lists.get(root);
@@ -157,10 +158,20 @@ function listStore(root: string) {
   return s;
 }
 
+function sameList(a: string[], b: string[]) {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
 /** Reloads the file list and statuses (one load at a time per project). */
 export function loadFileList(root: string): Promise<FileList | null> {
   const running = loading.get(root);
-  if (running) return running;
+  if (running) {
+    // Something changed while loading: load once more afterwards.
+    again.add(root);
+    return running;
+  }
   const p = (async () => {
     try {
       const [files, snap] = await Promise.all([FilesService.ListFiles(root), GitService.Snapshot(root)]);
@@ -171,11 +182,17 @@ export function loadFileList(root: string): Promise<FileList | null> {
         status.set(c.path, c.status);
         for (const d of parentDirs(c.path)) changedDirs.add(d);
       }
-      const list: FileList = { files: { files: files.files ?? [], submodules: files.submodules ?? [] }, status, changedDirs };
+      // Keep the old file list object when nothing was added or removed, so
+      // the tree (memoized on it) isn't rebuilt on every change event.
+      const prev = listStore(root).get()?.files;
+      const next = { files: files.files ?? [], submodules: files.submodules ?? [] };
+      const same = prev && sameList(prev.files ?? [], next.files) && sameList(prev.submodules ?? [], next.submodules);
+      const list: FileList = { files: same ? prev : next, status, changedDirs };
       listStore(root).set(list);
       return list;
     } finally {
       loading.delete(root);
+      if (again.delete(root)) loadFileList(root).catch(() => undefined);
     }
   })();
   loading.set(root, p);

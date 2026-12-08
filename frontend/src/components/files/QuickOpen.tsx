@@ -4,7 +4,7 @@ import { Dialog, openDialog } from "../../ui/Dialog";
 import { File } from "../../icons";
 import { hotkeyLabel } from "../../hotkeys";
 import { fuzzyFilter, splitLineSuffix, type FuzzyMatch } from "./fuzzy";
-import { getFileList, recentFiles, type FileList } from "./store";
+import { getFileList, loadFileList, recentFiles, type FileList } from "./store";
 import { listKeyNav, VirtualList, type VirtualListHandle } from "./VirtualList";
 import "./files.css";
 
@@ -47,7 +47,14 @@ function PathPicker({ root, mode, onClose }: { root: string; mode: "files" | "re
   const recent = useMemo(() => recentFiles(root), [root]);
 
   useEffect(() => {
-    getFileList(root).then(setList).catch(() => setList(null));
+    // Show what's cached at once, then the current list.
+    getFileList(root)
+      .then((l) => {
+        setList(l);
+        return loadFileList(root);
+      })
+      .then((l) => l && setList(l))
+      .catch(() => undefined);
   }, [root]);
 
   const { query, line } = splitLineSuffix(q);
