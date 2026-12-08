@@ -38,3 +38,8 @@ export const ProjectsChanged = "projects:changed";
  */
 export const RepoChanged = "repo:changed";
 
+/**
+ * Name of the custom event "settings:changed".
+ */
+export const SettingsChanged = "settings:changed";
+

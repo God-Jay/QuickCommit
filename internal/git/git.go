@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -96,8 +97,23 @@ func RunIn(ctx context.Context, dir string, env []string, onLine func(string), a
 	return run(ctx, dir, env, nil, onLine, args...)
 }
 
+// executable is the git binary to run; see SetExecutable.
+var executable atomic.Value // string
+
+// SetExecutable picks the git binary ("" means "git" from PATH).
+func SetExecutable(path string) {
+	executable.Store(path)
+}
+
+func gitPath() string {
+	if p, _ := executable.Load().(string); p != "" {
+		return p
+	}
+	return "git"
+}
+
 func run(ctx context.Context, dir string, env []string, stdin []byte, onLine func(string), args ...string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd := exec.CommandContext(ctx, gitPath(), args...)
 	cmd.Dir = dir
 	// GIT_LITERAL_PATHSPECS: paths we pass are file names, never glob patterns.
 	// GIT_TERMINAL_PROMPT=0: never hang waiting for a password on a TTY we don't have.

@@ -413,3 +413,29 @@ func TestCommandLog(t *testing.T) {
 		t.Fatalf("last record = %+v", last)
 	}
 }
+
+func TestFileAt(t *testing.T) {
+	r := newRepo(t)
+	write(t, r, "a.txt", "one\n")
+	sh(t, r.Root, "git", "add", ".")
+	sh(t, r.Root, "git", "commit", "-qm", "1")
+	write(t, r, "a.txt", "two\n")
+	sh(t, r.Root, "git", "commit", "-qam", "2")
+	write(t, r, "a.txt", "three\n")
+
+	for rev, want := range map[string]string{"HEAD": "two\n", "HEAD~1": "one\n", Worktree: "three\n"} {
+		got, err := r.FileAt(ctx, rev, "a.txt")
+		if err != nil || got.Content != want {
+			t.Errorf("FileAt(%s) = %+v, %v; want %q", rev, got, err, want)
+		}
+	}
+	if got, _ := r.FileAt(ctx, "HEAD", "nope.txt"); !got.Missing {
+		t.Error("missing file not reported")
+	}
+	if _, err := r.FileAt(ctx, "--output=x", "a.txt"); err == nil {
+		t.Error("option-like revision accepted")
+	}
+	if _, err := r.FileAt(ctx, "HEAD", "../x"); err == nil {
+		t.Error("path traversal accepted")
+	}
+}

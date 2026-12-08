@@ -161,6 +161,24 @@ export interface DiffContent {
 }
 
 /**
+ * FileContent is one version of a file, for viewers and diffs.
+ */
+export interface FileContent {
+    "content": string;
+
+    /**
+     * the file does not exist at that revision
+     */
+    "missing": boolean;
+    "binary": boolean;
+
+    /**
+     * over MaxDiffBytes
+     */
+    "tooLarge": boolean;
+}
+
+/**
  * Ref is a branch or tag label on a commit.
  */
 export interface Ref {

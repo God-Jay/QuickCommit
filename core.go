@@ -11,6 +11,7 @@ import (
 
 	"quickcommit/internal/git"
 	"quickcommit/internal/project"
+	"quickcommit/internal/settings"
 	"quickcommit/internal/watch"
 )
 
@@ -35,8 +36,9 @@ func init() {
 // Core is the state the services share: the project list, open repositories
 // and the file watcher.
 type Core struct {
-	store   *project.Store
-	watcher *watch.Watcher
+	store    *project.Store
+	settings *settings.Store
+	watcher  *watch.Watcher
 
 	// commitOnly is the single-dialog mode: only the allowed roots are watched.
 	commitOnly bool
@@ -46,8 +48,9 @@ type Core struct {
 	allowed map[string]bool      // roots usable without being a project (the commit-only mode)
 }
 
-func NewCore(store *project.Store) *Core {
-	c := &Core{store: store, repos: map[string]*git.Repo{}, allowed: map[string]bool{}}
+func NewCore(store *project.Store, prefs *settings.Store) *Core {
+	git.SetExecutable(prefs.Get().GitPath)
+	c := &Core{store: store, settings: prefs, repos: map[string]*git.Repo{}, allowed: map[string]bool{}}
 	c.watcher = watch.New(func(root string) {
 		emit(EventRepoChanged, RepoEvent{Root: root})
 	})
@@ -140,6 +143,9 @@ func (c *Core) AddProject(ctx context.Context, dir string) (string, error) {
 	}
 	return r.Root, nil
 }
+
+// Repo is repo for other packages' services in this binary.
+func (c *Core) Repo(ctx context.Context, root string) (*git.Repo, error) { return c.repo(ctx, root) }
 
 // RemoveProject forgets a project; the repository on disk is untouched.
 func (c *Core) RemoveProject(root string) error {

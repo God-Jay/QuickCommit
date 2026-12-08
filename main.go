@@ -13,6 +13,7 @@ import (
 
 	"quickcommit/internal/git"
 	"quickcommit/internal/project"
+	"quickcommit/internal/settings"
 )
 
 //go:embed all:frontend/dist
@@ -59,9 +60,21 @@ func openStore() *project.Store {
 	return store
 }
 
+func openSettings() *settings.Store {
+	path, err := project.DefaultPath()
+	if err != nil {
+		log.Fatal(err)
+	}
+	st, err := settings.Open(filepath.Join(filepath.Dir(path), "settings.json"))
+	if err != nil {
+		log.Fatalf("reading settings: %v", err)
+	}
+	return st
+}
+
 // runMain is the full app: home screen, project tabs and the menu bar panel.
 func runMain(openPath string) {
-	core := NewCore(openStore())
+	core := NewCore(openStore(), openSettings())
 	ctx := context.Background()
 	if openPath != "" {
 		if root, err := core.AddProject(ctx, openPath); err == nil {
@@ -79,6 +92,7 @@ func runMain(openPath string) {
 			application.NewService(&GitService{core: core}),
 			application.NewService(&WindowService{core: core}),
 			application.NewService(&OpService{}),
+			application.NewService(&SettingsService{core: core}),
 		}, featureServices(core)...),
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
 		Mac:    application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: false},
@@ -152,7 +166,7 @@ func runCommitOnly(dir string) {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	core := NewCore(openStore())
+	core := NewCore(openStore(), openSettings())
 	core.commitOnly = true
 	core.Allow(r.Root)
 
@@ -164,6 +178,7 @@ func runCommitOnly(dir string) {
 			application.NewService(&GitService{core: core, printCommits: true}),
 			application.NewService(&WindowService{core: core}),
 			application.NewService(&OpService{}),
+			application.NewService(&SettingsService{core: core}),
 		}, featureServices(core)...),
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
 		Mac:    application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},

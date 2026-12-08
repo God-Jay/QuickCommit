@@ -4,11 +4,13 @@
 import * as GitService from "./gitservice.js";
 import * as OpService from "./opservice.js";
 import * as ProjectService from "./projectservice.js";
+import * as SettingsService from "./settingsservice.js";
 import * as WindowService from "./windowservice.js";
 export {
     GitService,
     OpService,
     ProjectService,
+    SettingsService,
     WindowService
 };
 

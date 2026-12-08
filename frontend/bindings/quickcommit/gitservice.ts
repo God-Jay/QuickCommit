@@ -29,6 +29,14 @@ export function Commit(root: string, opts: git$0.CommitOptions): $CancellablePro
 }
 
 /**
+ * FileAt reads path at a revision (hash, branch, tag, "HEAD~1", or
+ * "WORKTREE" for the file on disk). Used by every revision diff and viewer.
+ */
+export function FileAt(root: string, rev: string, path: string): $CancellablePromise<git$0.FileContent | null> {
+    return $Call.ByID(837981766, root, rev, path);
+}
+
+/**
  * FileDiff returns both sides of one changed file.
  */
 export function FileDiff(root: string, change: git$0.Change): $CancellablePromise<git$0.DiffContent | null> {

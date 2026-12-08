@@ -15,6 +15,7 @@ export type {
     CommitOptions,
     CommitResult,
     DiffContent,
+    FileContent,
     Ref,
     Snapshot
 } from "./models.js";

@@ -1085,3 +1085,9 @@ html[data-view="tray"] body { background: var(--panel); }
 
 .tray-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tray-item-bottom { font-size: 12px; gap: 10px; }
+
+.revision-diff {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}

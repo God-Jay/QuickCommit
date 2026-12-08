@@ -82,3 +82,13 @@ func (s *GitService) Branches(ctx context.Context, root string) ([]git.BranchRef
 	}
 	return r.Branches(ctx)
 }
+
+// FileAt reads path at a revision (hash, branch, tag, "HEAD~1", or
+// "WORKTREE" for the file on disk). Used by every revision diff and viewer.
+func (s *GitService) FileAt(ctx context.Context, root, rev, path string) (*git.FileContent, error) {
+	r, err := s.core.repo(ctx, root)
+	if err != nil {
+		return nil, err
+	}
+	return r.FileAt(ctx, rev, path)
+}
