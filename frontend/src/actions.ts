@@ -17,6 +17,8 @@
  *   rollback.paths    (root, paths: string[])         local changes        — rollback with confirmation
  *   shelve.paths      (root, paths: string[])         local changes
  *   commitAndPush     (root)                          local changes        — commit then open the push dialog
+ *   rollback.hunk     (root, path, hunk: {oldStart, oldLines, newStart, newLines}) local changes — revert one hunk of a file to HEAD
+ *   changes.refresh   (root)                          local changes        — reload the changes tree
  *
  *   log.show          (root, opts?: {hash?, branch?, path?})  log          — open the Log, optionally selecting/filtering
  *   commit.details    (root, hash)                    log                  — show a commit's details
@@ -39,6 +41,9 @@
  *   vcs.popup         (root)                          conflicts & tools    — ⌃V quick list
  *   patch.create      (root, opts)                    conflicts & tools
  *   patch.apply       (root)                          conflicts & tools
+ *   checks.beforeCommit (root, paths: string[]) => Promise<boolean>  conflicts & tools — run the before-commit checks; false = don't commit
+ *   settings.open     ()                              conflicts & tools
+ *   stash.list        (root)                          conflicts & tools    — show the Stash tool window
  */
 import { notify } from "./ui/toast";
 
