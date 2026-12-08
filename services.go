@@ -14,6 +14,8 @@ func featureServices(core *Core) []application.Service {
 		// --- Branches, remotes, fetch/pull/push (M2.3–M2.5) ---
 
 		// --- File history, annotate, project files (M3.1, M3.2, M4) ---
+		application.NewService(&FilesService{core: core}),
+		application.NewService(&HistoryService{core: core}),
 
 		// --- Conflicts, stash, patches, command log, worktrees, settings (M3.3, M5) ---
 	}

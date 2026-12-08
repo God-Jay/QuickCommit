@@ -8,6 +8,9 @@ export {
 } from "./models.js";
 
 export type {
+    Blame,
+    BlameChunk,
+    BlameCommit,
     BranchInfo,
     BranchRef,
     Change,
@@ -16,6 +19,19 @@ export type {
     CommitResult,
     DiffContent,
     FileContent,
+    FindFile,
+    FindLine,
+    FindOptions,
+    FindRange,
+    FindResult,
+    GutterChange,
+    LineRevision,
+    PathChange,
+    PathHistory,
+    PathRevision,
+    ProjectFiles,
     Ref,
+    RefChoice,
+    RefComparison,
     Snapshot
 } from "./models.js";
