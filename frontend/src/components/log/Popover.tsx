@@ -1,25 +1,28 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronDown } from "../../icons";
+import { ChevronDown, Close } from "../../icons";
 
 /**
  * A toolbar button that opens a small panel under it. Clicking outside or
- * Esc closes it.
+ * Esc closes it. While active, a × in place of the arrow runs onClear.
  */
 export function PopoverButton({
   label,
   title,
   active,
+  onClear,
   children,
   className = "",
 }: {
   label: ReactNode;
   title?: string;
   active?: boolean;
+  onClear?: () => void;
   className?: string;
   children: (close: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  const btn = useRef<HTMLButtonElement>(null);
+  const btn = useRef<HTMLSpanElement>(null);
+  const clearable = !!active && !!onClear;
   const panel = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: 0, top: 0 });
 
@@ -52,12 +55,29 @@ export function PopoverButton({
 
   return (
     <>
-      <button ref={btn} className={`lg-filter-btn ${active ? "active" : ""} ${className}`} title={title} onClick={() => setOpen(!open)}>
-        {label}
-        <span className="caret">
-          <ChevronDown size={11} />
-        </span>
-      </button>
+      <span ref={btn} className={`lg-filter-btn ${active ? "active" : ""} ${className}`}>
+        <button className="lg-filter-main" title={title} onClick={() => setOpen(!open)}>
+          {label}
+          {!clearable && (
+            <span className="caret">
+              <ChevronDown size={11} />
+            </span>
+          )}
+        </button>
+        {clearable && (
+          <button
+            className="lg-filter-clear"
+            title="Clear filter"
+            aria-label="Clear filter"
+            onClick={() => {
+              setOpen(false);
+              onClear!();
+            }}
+          >
+            <Close size={10} />
+          </button>
+        )}
+      </span>
       {open && (
         <div ref={panel} className="lg-popover" style={{ left: pos.left, top: pos.top }}>
           {children(() => setOpen(false))}

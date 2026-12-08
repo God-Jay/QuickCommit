@@ -55,7 +55,7 @@ function insert(root: Node, parts: string[], b: BranchRef) {
   n.children.set("b:" + parts[parts.length - 1], { name: parts[parts.length - 1], children: new Map(), branch: b });
 }
 
-/** The branches on the left of the Log: HEAD, local and remote trees; clicking one filters the Log. */
+/** The branches on the left of the Log: HEAD, local and remote trees; double-clicking one filters the Log. */
 export function BranchPanel({ root, branches, favorites, selected, onSelect, onToggleFavorite, onOpenInNewTab, onHide, onNavigate }: Props) {
   const [collapsed, setCollapsed] = usePersistentState<string[]>(`qc.log.branchCollapsed:${root}`, []);
   const [groupByDir, setGroupByDir] = usePersistentState("qc.log.branchGroupByDir", true);
@@ -238,10 +238,13 @@ export function BranchPanel({ root, branches, favorites, selected, onSelect, onT
                 className={`lg-branch ${isSel ? "selected" : ""} ${focused?.id === it.id ? "focused" : ""} ${it.kind === "group" ? "group" : ""} ${it.branch?.current ? "current" : ""}`}
                 style={{ paddingLeft: 6 + it.depth * 14 }}
                 title={it.branch ? it.branch.name + (it.branch.upstream ? ` → ${it.branch.upstream}` : "") : undefined}
+                // Like the IntelliJ Log: a click selects the row, a double click filters the Log by it.
                 onClick={() => {
                   setFocusId(it.id);
                   if (it.hasChildren) toggleCollapse(it.id);
-                  else if (it.ref) onSelect(isSel ? null : it.ref);
+                }}
+                onDoubleClick={() => {
+                  if (!it.hasChildren && it.ref) onSelect(isSel ? null : it.ref);
                 }}
                 onContextMenu={(e) => {
                   setFocusId(it.id);

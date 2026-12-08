@@ -242,12 +242,16 @@ export const LogTable = forwardRef<LogTableHandle, Props>(function LogTable(
                       />
                     </span>
                     <span className="lg-subject">
-                      {(c.refs ?? []).map((r) => (
-                        <RefLabel key={`${r.kind}:${r.name}`} refInfo={r} />
-                      ))}
                       <span className="lg-subject-text" title={c.subject}>
                         {c.subject}
                       </span>
+                      {(c.refs?.length ?? 0) > 0 && (
+                        <span className="lg-refs">
+                          {c.refs!.map((r) => (
+                            <LogRefLabel key={`${r.kind}:${r.name}`} refInfo={r} />
+                          ))}
+                        </span>
+                      )}
                     </span>
                     <span className={`lg-author ${email && c.email.toLowerCase() === email ? "mine" : ""}`} title={`${c.author} <${c.email}>`}>
                       {c.author}
@@ -277,6 +281,19 @@ export const LogTable = forwardRef<LogTableHandle, Props>(function LogTable(
     </div>
   );
 });
+
+/** A branch or tag after a commit's subject, as in the IntelliJ Log: a coloured tag and the name. */
+function LogRefLabel({ refInfo: r }: { refInfo: Ref }) {
+  return (
+    <span className={`lg-ref lg-ref-${r.kind} ${r.current ? "current" : ""}`} title={r.current ? `${r.name} (current branch)` : r.name}>
+      <svg className="lg-ref-icon" width={13} height={13} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" aria-hidden="true">
+        <path d="M1.8 8.6V2.6a.8.8 0 0 1 .8-.8h6l5.6 5.6a.8.8 0 0 1 0 1.1l-4.9 4.9a.8.8 0 0 1-1.1 0z" />
+        <circle cx="5" cy="5" r="1.1" />
+      </svg>
+      <span className="lg-ref-name">{r.name}</span>
+    </span>
+  );
+}
 
 export function RefLabel({ refInfo: r }: { refInfo: Ref }) {
   return (

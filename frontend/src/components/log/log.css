@@ -154,6 +154,22 @@
 }
 
 .lg-filter-btn.active { color: var(--text); background: var(--selected-inactive); }
+.lg-filter-main,
+.lg-filter-clear {
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.lg-filter-main { overflow: hidden; }
+.lg-filter-clear { flex: none; width: 16px; justify-content: center; border-radius: 3px; color: var(--muted); }
+.lg-filter-clear:hover { background: var(--hover); color: var(--text); }
 .lg-filter-btn .caret { display: inline-flex; color: var(--muted); }
 .lg-filter-label { overflow: hidden; text-overflow: ellipsis; }
 .lg-reset { font-size: 12px; white-space: nowrap; }
@@ -266,7 +282,32 @@
   overflow: hidden;
 }
 
-.lg-subject-text { overflow: hidden; text-overflow: ellipsis; }
+.lg-subject-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Branches and tags after the subject, at the right end of the column. */
+.lg-refs {
+  flex: 0 1 auto;
+  max-width: 55%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+}
+.lg-ref {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--muted);
+}
+.lg-ref-icon { flex: none; }
+.lg-ref-name { min-width: 0; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lg-ref-branch .lg-ref-icon { color: var(--st-added); }
+.lg-ref-branch.current .lg-ref-icon { color: #e0a32e; }
+.lg-ref-remote .lg-ref-icon { color: #9b6fc8; }
+.lg-ref-tag .lg-ref-icon { color: var(--muted); }
+.lg-ref-head .lg-ref-icon { color: #e0a32e; }
 .lg-author, .lg-date { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
 .lg-author.mine { color: var(--text); font-weight: 600; }
 .lg-hash { color: var(--muted); font: 12px var(--mono); }

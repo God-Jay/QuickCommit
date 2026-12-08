@@ -66,19 +66,19 @@ export function FilterBar({ filter, onChange, branches, userEmail }: Props) {
         </button>
       </div>
 
-      <PopoverButton label={<span className="lg-filter-label">Branch: {branchLabel}</span>} active={!!filter.branches?.length} title="Filter by branch">
+      <PopoverButton label={<span className="lg-filter-label">Branch: {branchLabel}</span>} active={!!filter.branches?.length} onClear={() => set({ branches: [] })} title="Filter by branch">
         {(close) => <BranchChooser value={filter.branches ?? []} branches={branches} onChange={(b) => set({ branches: b })} close={close} />}
       </PopoverButton>
 
-      <PopoverButton label={<span className="lg-filter-label">User: {filter.author || "All"}</span>} active={!!filter.author} title="Filter by author">
+      <PopoverButton label={<span className="lg-filter-label">User: {filter.author || "All"}</span>} active={!!filter.author} onClear={() => set({ author: "" })} title="Filter by author">
         {(close) => <UserChooser value={filter.author} userEmail={userEmail} onChange={(a) => set({ author: a })} close={close} />}
       </PopoverButton>
 
-      <PopoverButton label={<span className="lg-filter-label">Date: {dateLabel}</span>} active={!!(filter.since || filter.until)} title="Filter by date">
+      <PopoverButton label={<span className="lg-filter-label">Date: {dateLabel}</span>} active={!!(filter.since || filter.until)} onClear={() => set({ since: 0, until: 0 })} title="Filter by date">
         {(close) => <DateChooser since={filter.since} until={filter.until} onChange={(since, until) => set({ since, until })} close={close} />}
       </PopoverButton>
 
-      <PopoverButton label={<span className="lg-filter-label">Paths: {pathLabel}</span>} active={!!filter.paths?.length} title="Filter by paths">
+      <PopoverButton label={<span className="lg-filter-label">Paths: {pathLabel}</span>} active={!!filter.paths?.length} onClear={() => set({ paths: [] })} title="Filter by paths">
         {(close) => <PathChooser value={filter.paths ?? []} onChange={(p) => set({ paths: p })} close={close} />}
       </PopoverButton>
 
