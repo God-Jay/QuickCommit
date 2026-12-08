@@ -6,6 +6,29 @@
 import * as git$0 from "./internal/git/models.js";
 
 /**
+ * OpEvent describes a running or finished operation.
+ */
+export interface OpEvent {
+    "id": number;
+
+    /**
+     * "" for operations not tied to a project (clone)
+     */
+    "root": string;
+    "title": string;
+
+    /**
+     * latest progress line
+     */
+    "line"?: string;
+
+    /**
+     * set on op:done when it failed
+     */
+    "error"?: string;
+}
+
+/**
  * ProjectSummary is what a home-screen card and the menu bar panel show.
  */
 export interface ProjectSummary {

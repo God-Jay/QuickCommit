@@ -1,6 +1,7 @@
 package git
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"os/exec"
@@ -380,5 +381,35 @@ func TestBranches(t *testing.T) {
 	}
 	if !got[1].Current || got[1].Upstream != "origin/main" || got[0].Current || !got[2].Remote || got[2].Time == 0 {
 		t.Fatalf("branch details = %+v", got)
+	}
+}
+
+func TestLineWriterSplitsProgress(t *testing.T) {
+	var lines []string
+	var buf bytes.Buffer
+	w := &lineWriter{buf: &buf, onLine: func(s string) { lines = append(lines, s) }}
+	w.Write([]byte("Counting: 10%\rCounting: 5"))
+	w.Write([]byte("0%\rCounting: 100%, done.\nremote: ok\n"))
+	want := []string{"Counting: 10%", "Counting: 50%", "Counting: 100%, done.", "remote: ok"}
+	if !reflect.DeepEqual(lines, want) {
+		t.Fatalf("lines = %q, want %q", lines, want)
+	}
+	if buf.Len() == 0 {
+		t.Fatal("output not kept")
+	}
+}
+
+func TestCommandLog(t *testing.T) {
+	r := newRepo(t)
+	before := len(RecentCommands())
+	r.Git(ctx, "status")
+	r.Git(ctx, "no-such-command")
+	recs := RecentCommands()
+	if len(recs) < before+2 {
+		t.Fatalf("got %d records, want at least %d", len(recs), before+2)
+	}
+	last := recs[len(recs)-1]
+	if last.Args[0] != "no-such-command" || last.ExitCode == 0 || last.Stderr == "" {
+		t.Fatalf("last record = %+v", last)
 	}
 }

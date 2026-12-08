@@ -12,6 +12,9 @@ import type * as main$0 from "../../../../../quickcommit/models.js";
 declare module "@wailsio/runtime" {
     namespace Events {
         interface CustomEvents {
+            "op:done": main$0.OpEvent;
+            "op:progress": main$0.OpEvent;
+            "op:start": main$0.OpEvent;
             "open-project": main$0.RepoEvent;
             "projects:changed": string;
             "repo:changed": main$0.RepoEvent;

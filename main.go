@@ -74,11 +74,12 @@ func runMain(openPath string) {
 	app := application.New(application.Options{
 		Name:        "QuickCommit",
 		Description: "A Git client with a JetBrains-style workflow",
-		Services: []application.Service{
+		Services: append([]application.Service{
 			application.NewService(&ProjectService{core: core}),
 			application.NewService(&GitService{core: core}),
 			application.NewService(&WindowService{core: core}),
-		},
+			application.NewService(&OpService{}),
+		}, featureServices(core)...),
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
 		Mac:    application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: false},
 		SingleInstance: &application.SingleInstanceOptions{
@@ -158,11 +159,12 @@ func runCommitOnly(dir string) {
 	app := application.New(application.Options{
 		Name:        "QuickCommit",
 		Description: "Commit dialog",
-		Services: []application.Service{
+		Services: append([]application.Service{
 			application.NewService(&ProjectService{core: core}),
 			application.NewService(&GitService{core: core, printCommits: true}),
 			application.NewService(&WindowService{core: core}),
-		},
+			application.NewService(&OpService{}),
+		}, featureServices(core)...),
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
 		Mac:    application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 	})

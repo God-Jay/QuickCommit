@@ -1,0 +1,63 @@
+/**
+ * A small action bus so feature areas can call each other without importing
+ * each other's components (and without merge conflicts between them).
+ *
+ * The owner of an action registers it once at module load:
+ *   registerAction("push.open", (root: string) => openPushDialog(root));
+ * Anyone can run it:
+ *   runAction("push.open", root);
+ * runAction on an action nobody registered shows a "not available" toast.
+ *
+ * Known actions and their owners (keep this list current):
+ *
+ *   toolwindow.show   (root, id)                      ProjectView          — activate a tool window in a project tab
+ *   project.open      (root)                          MainApp              — switch to (or open) a project's tab
+ *
+ *   commit.open       (root)                          local changes        — focus the Commit tool window
+ *   rollback.paths    (root, paths: string[])         local changes        — rollback with confirmation
+ *   shelve.paths      (root, paths: string[])         local changes
+ *   commitAndPush     (root)                          local changes        — commit then open the push dialog
+ *
+ *   log.show          (root, opts?: {hash?, branch?, path?})  log          — open the Log, optionally selecting/filtering
+ *   commit.details    (root, hash)                    log                  — show a commit's details
+ *
+ *   branches.popup    (root)                          branches & remotes   — open the branch popup
+ *   push.open         (root, opts?: {upTo?: string})  branches & remotes   — Push dialog
+ *   pull.open         (root)                          branches & remotes
+ *   fetch             (root)                          branches & remotes
+ *   update.project    (root)                          branches & remotes   — ⌘T
+ *   branch.new        (root, startPoint?: string)     branches & remotes
+ *   branch.checkout   (root, name: string)            branches & remotes   — smart checkout
+ *
+ *   history.file      (root, path)                    history & files      — Show History
+ *   annotate.file     (root, path, line?)             history & files      — open file with annotations
+ *   file.open         (root, path, line?)             history & files      — read-only viewer
+ *   diff.revisions    (root, {path?, from, to})       history & files      — compare two revisions
+ *
+ *   conflicts.open    (root)                          conflicts & tools    — conflict list / merge tool
+ *   stash.create      (root)                          conflicts & tools
+ *   vcs.popup         (root)                          conflicts & tools    — ⌃V quick list
+ *   patch.create      (root, opts)                    conflicts & tools
+ *   patch.apply       (root)                          conflicts & tools
+ */
+import { notify } from "./ui/toast";
+
+type Fn = (...args: any[]) => unknown;
+const registry = new Map<string, Fn>();
+
+export function registerAction(name: string, fn: Fn) {
+  registry.set(name, fn);
+}
+
+export function hasAction(name: string): boolean {
+  return registry.has(name);
+}
+
+export function runAction(name: string, ...args: unknown[]): unknown {
+  const fn = registry.get(name);
+  if (!fn) {
+    notify({ kind: "info", title: "Not available yet", message: name });
+    return undefined;
+  }
+  return fn(...args);
+}

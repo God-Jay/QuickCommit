@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { GitService, WindowService, type ProjectSummary } from "../../bindings/quickcommit";
 import { BranchStatus } from "../components/BranchStatus";
-import { CommitWorkspace } from "../components/CommitWorkspace";
-import { LogView } from "../components/LogView";
+import { hasAction, registerAction, runAction } from "../actions";
+import { projectBanners, projectBarItems, toolWindows, type ProjectContext, type ToolWindowDef } from "../extensions";
+import { hotkeyLabel, useHotkey } from "../hotkeys";
+import { OpsStrip } from "../ui/OpsStrip";
 import { shortPath, STATE_LABEL } from "../format";
-import { BranchIcon, CommitIcon, LogIcon, ProjectIcon } from "../icons";
+import { BranchIcon } from "../icons";
 import type { BranchRef } from "../../bindings/quickcommit/internal/git/models";
-import { isMac, usePersistentState } from "../util";
-
-type LeftTool = "commit" | "project" | null;
+import { usePersistentState } from "../util";
 
 interface Props {
   project: ProjectSummary;
@@ -18,38 +18,46 @@ interface Props {
 
 /**
  * One project tab, laid out like an IDE: tool window buttons on the left
- * edge, the Commit tool window (changes + diff) in the middle, and the Git
- * tool window (Log) along the bottom.
+ * edge, the active left tool window in the middle (Commit: changes + diff),
+ * and the active bottom tool window (Git: Log) along the bottom. The tool
+ * windows themselves come from extensions.tsx.
  */
 export function ProjectView({ project, active, dark }: Props) {
   const root = project.root;
-  const [leftTool, setLeftTool] = usePersistentState<LeftTool>(`qc.leftTool:${root}`, "commit");
-  const [gitOpen, setGitOpen] = usePersistentState(`qc.gitOpen:${root}`, true);
+  const [leftTool, setLeftTool] = usePersistentState<string | null>(`qc.leftTool:${root}`, "commit");
+  const [bottomTool, setBottomTool] = usePersistentState<string | null>(`qc.bottomTool:${root}`, "git");
   const [gitHeight, setGitHeight] = usePersistentState("qc.gitHeight", 260);
   const [branchOpen, setBranchOpen] = useState(false);
+  const ctx: ProjectContext = { root, project, active, dark };
 
-  const toggleLeft = useCallback((tool: Exclude<LeftTool, null>) => setLeftTool(leftTool === tool ? null : tool), [leftTool, setLeftTool]);
+  const left = toolWindows.filter((t) => t.side === "left");
+  const bottom = toolWindows.filter((t) => t.side === "bottom");
+  const leftDef = left.find((t) => t.id === leftTool);
+  const bottomDef = bottom.find((t) => t.id === bottomTool);
 
-  // ⌘0 Commit, ⌘9 Git, ⌘K commit window — only in the visible tab.
+  const toggle = useCallback(
+    (id: string, show?: boolean) => {
+      const def = toolWindows.find((t) => t.id === id);
+      if (!def) return;
+      if (def.side === "left") setLeftTool(show ?? leftTool !== id ? id : null);
+      else setBottomTool(show ?? bottomTool !== id ? id : null);
+    },
+    [leftTool, bottomTool, setLeftTool, setBottomTool],
+  );
+
+  // toolwindow.show(root, id) from other features, e.g. "show this commit in the Log".
+  const toggleRef = useRef(toggle);
+  toggleRef.current = toggle;
   useEffect(() => {
-    if (!active) return;
-    const onKey = (e: KeyboardEvent) => {
-      const mod = isMac ? e.metaKey : e.ctrlKey;
-      if (!mod || e.shiftKey || e.altKey) return;
-      if (e.key === "0") {
-        e.preventDefault();
-        toggleLeft("commit");
-      } else if (e.key === "9") {
-        e.preventDefault();
-        setGitOpen(!gitOpen);
-      } else if (e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        WindowService.OpenCommitDialog(root);
-      }
+    const prev = toolWindowOpeners.get(root);
+    toolWindowOpeners.set(root, (id) => toggleRef.current(id, true));
+    return () => {
+      if (prev) toolWindowOpeners.set(root, prev);
+      else toolWindowOpeners.delete(root);
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [active, root, gitOpen, setGitOpen, toggleLeft]);
+  }, [root]);
+
+  useHotkey("mod+k", () => WindowService.OpenCommitDialog(root), active);
 
   const startResize = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -70,7 +78,7 @@ export function ProjectView({ project, active, dark }: Props) {
     <div className="project-view">
       <header className="project-bar">
         <div className="branch-widget">
-          <button className="branch-button" onClick={() => setBranchOpen(!branchOpen)} title="Branches">
+          <button className="branch-button" onClick={() => (hasAction("branches.popup") ? runAction("branches.popup", root) : setBranchOpen(!branchOpen))} title="Branches">
             <BranchStatus branch={project.branch} />
             <span className="caret">▾</span>
           </button>
@@ -81,37 +89,40 @@ export function ProjectView({ project, active, dark }: Props) {
         <span className="muted project-path" title={root}>
           {shortPath(root)}
         </span>
-        <button onClick={() => WindowService.OpenCommitDialog(root)} title={`Open the commit window (${isMac ? "⌘K" : "Ctrl+K"})`}>
+        {projectBarItems.map((item) => (
+          <span key={item.id} className="bar-item">
+            {item.render(ctx)}
+          </span>
+        ))}
+        <button onClick={() => WindowService.OpenCommitDialog(root)} title={`Open the commit window (${hotkeyLabel("mod+k")})`}>
           Commit…
         </button>
       </header>
+      {projectBanners.map((b) => (
+        <div key={b.id}>{b.render(ctx)}</div>
+      ))}
+      <OpsStrip root={root} />
 
       <div className="project-body">
         <nav className="stripe" aria-label="Tool windows">
-          <StripeButton label="Project" icon={<ProjectIcon />} active={leftTool === "project"} onClick={() => toggleLeft("project")} />
-          <StripeButton label={`Commit (${isMac ? "⌘0" : "Alt+0"})`} icon={<CommitIcon />} active={leftTool === "commit"} onClick={() => toggleLeft("commit")} />
+          {left.map((t) => (
+            <ToolButton key={t.id} def={t} activeId={leftTool} active={active} onToggle={toggle} />
+          ))}
           <span className="spacer" />
-          <StripeButton label={`Git (${isMac ? "⌘9" : "Alt+9"})`} icon={<LogIcon />} active={gitOpen} onClick={() => setGitOpen(!gitOpen)} />
+          {bottom.map((t) => (
+            <ToolButton key={t.id} def={t} activeId={bottomTool} active={active} onToggle={toggle} />
+          ))}
         </nav>
 
         <div className="project-content">
           <div className="upper">
-            {leftTool === "commit" && <CommitWorkspace root={root} mode="tool" active={active} dark={dark} />}
-            {leftTool === "project" && (
-              <div className="empty placeholder">
-                <p>
-                  <strong>Project</strong> — the file tree and read-only file viewer (with Annotate and file history) are planned after the Log and
-                  branch work.
-                </p>
-              </div>
-            )}
-            {leftTool === null && <div className="empty placeholder">Open a tool window from the left edge.</div>}
+            {leftDef ? leftDef.render({ ...ctx, visible: true }) : <div className="empty placeholder">Open a tool window from the left edge.</div>}
           </div>
-          {gitOpen && (
+          {bottomDef && (
             <>
               <div className="splitter-h" onMouseDown={startResize} />
               <div className="git-tool" style={{ height: gitHeight }}>
-                <LogView root={root} visible={active && gitOpen} />
+                {bottomDef.render({ ...ctx, visible: true })}
               </div>
             </>
           )}
@@ -121,10 +132,16 @@ export function ProjectView({ project, active, dark }: Props) {
   );
 }
 
-function StripeButton({ label, icon, active, onClick }: { label: string; icon: React.ReactNode; active: boolean; onClick: () => void }) {
+/** Per-project tool window openers, for the toolwindow.show action. */
+const toolWindowOpeners = new Map<string, (id: string) => void>();
+registerAction("toolwindow.show", (root: string, id: string) => toolWindowOpeners.get(root)?.(id));
+
+function ToolButton({ def, activeId, active, onToggle }: { def: ToolWindowDef; activeId: string | null; active: boolean; onToggle: (id: string) => void }) {
+  useHotkey(def.hotkey, () => onToggle(def.id), active);
+  const label = def.hotkey ? `${def.title} (${hotkeyLabel(def.hotkey)})` : def.title;
   return (
-    <button className={`stripe-btn ${active ? "active" : ""}`} title={label} aria-pressed={active} onClick={onClick}>
-      {icon}
+    <button className={`stripe-btn ${activeId === def.id ? "active" : ""}`} title={label} aria-pressed={activeId === def.id} onClick={() => onToggle(def.id)}>
+      {def.icon}
     </button>
   );
 }

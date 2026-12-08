@@ -1,0 +1,20 @@
+package main
+
+import "github.com/wailsapp/wails/v3/pkg/application"
+
+// featureServices lists the services each feature area adds. Keep one line
+// per service inside its own section so parallel work merges cleanly.
+func featureServices(core *Core) []application.Service {
+	_ = core
+	return []application.Service{
+		// --- Local changes: partial commit, rollback, changelists, shelve (M1) ---
+
+		// --- Log and history operations (M2.1, M2.2) ---
+
+		// --- Branches, remotes, fetch/pull/push (M2.3–M2.5) ---
+
+		// --- File history, annotate, project files (M3.1, M3.2, M4) ---
+
+		// --- Conflicts, stash, patches, command log, worktrees, settings (M3.3, M5) ---
+	}
+}

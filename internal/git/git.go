@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // Repo is a git working tree.
@@ -53,7 +54,7 @@ func Open(ctx context.Context, dir string) (*Repo, error) {
 	if err != nil {
 		return nil, err
 	}
-	out, err := run(ctx, abs, nil, nil, "rev-parse", "--show-toplevel", "--absolute-git-dir")
+	out, err := run(ctx, abs, nil, nil, nil, "rev-parse", "--show-toplevel", "--absolute-git-dir")
 	if err != nil {
 		return nil, fmt.Errorf("%s is not inside a git working tree", abs)
 	}
@@ -66,15 +67,36 @@ func Open(ctx context.Context, dir string) (*Repo, error) {
 
 // Git runs a git command in the repository root and returns its stdout.
 func (r *Repo) Git(ctx context.Context, args ...string) ([]byte, error) {
-	return run(ctx, r.Root, nil, nil, args...)
+	return run(ctx, r.Root, nil, nil, nil, args...)
 }
 
-// gitWith runs git with extra environment variables and optional stdin.
+// GitWith runs git with extra environment variables (e.g. GIT_INDEX_FILE,
+// GIT_ASKPASS) and optional stdin.
+func (r *Repo) GitWith(ctx context.Context, env []string, stdin []byte, args ...string) ([]byte, error) {
+	return run(ctx, r.Root, env, stdin, nil, args...)
+}
+
+// gitWith is the unexported name used inside this package.
 func (r *Repo) gitWith(ctx context.Context, env []string, stdin []byte, args ...string) ([]byte, error) {
-	return run(ctx, r.Root, env, stdin, args...)
+	return run(ctx, r.Root, env, stdin, nil, args...)
 }
 
-func run(ctx context.Context, dir string, env []string, stdin []byte, args ...string) ([]byte, error) {
+// GitProgress runs a long command (fetch, push, pull, clone, rebase) and
+// calls onLine with each line git writes to stderr as it arrives, so the UI
+// can show progress. Git redraws progress with \r; each redraw is a line.
+// Pass --progress yourself where the command needs it to report progress
+// without a terminal.
+func (r *Repo) GitProgress(ctx context.Context, env []string, onLine func(string), args ...string) ([]byte, error) {
+	return run(ctx, r.Root, env, nil, onLine, args...)
+}
+
+// RunIn runs git in any directory, for commands that have no repository yet
+// (clone, init).
+func RunIn(ctx context.Context, dir string, env []string, onLine func(string), args ...string) ([]byte, error) {
+	return run(ctx, dir, env, nil, onLine, args...)
+}
+
+func run(ctx context.Context, dir string, env []string, stdin []byte, onLine func(string), args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
 	// GIT_LITERAL_PATHSPECS: paths we pass are file names, never glob patterns.
@@ -86,8 +108,15 @@ func run(ctx context.Context, dir string, env []string, stdin []byte, args ...st
 	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
+	if onLine != nil {
+		cmd.Stderr = &lineWriter{buf: &stderr, onLine: onLine}
+	} else {
+		cmd.Stderr = &stderr
+	}
+	start := time.Now()
+	err := cmd.Run()
+	record(dir, args, start, cmd, err, stderr.String())
+	if err != nil {
 		out := stderr.String()
 		if strings.TrimSpace(out) == "" {
 			out = stdout.String()
@@ -95,6 +124,28 @@ func run(ctx context.Context, dir string, env []string, stdin []byte, args ...st
 		return stdout.Bytes(), &Error{Args: args, Output: out, Err: err}
 	}
 	return stdout.Bytes(), nil
+}
+
+// lineWriter keeps everything written and reports each \r- or \n-terminated line.
+type lineWriter struct {
+	buf     *bytes.Buffer
+	onLine  func(string)
+	pending []byte
+}
+
+func (w *lineWriter) Write(p []byte) (int, error) {
+	w.buf.Write(p)
+	for _, b := range p {
+		if b == '\n' || b == '\r' {
+			if len(w.pending) > 0 {
+				w.onLine(string(w.pending))
+				w.pending = w.pending[:0]
+			}
+			continue
+		}
+		w.pending = append(w.pending, b)
+	}
+	return len(p), nil
 }
 
 // HasHead reports whether HEAD points at a commit (false on an unborn branch).

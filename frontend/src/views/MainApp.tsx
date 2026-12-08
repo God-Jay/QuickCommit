@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Window } from "@wailsio/runtime";
 import { ProjectService } from "../../bindings/quickcommit";
 import { useOpenProjectEvent, useProjects } from "../api";
+import { registerAction } from "../actions";
 import { Close, Home as HomeIcon } from "../icons";
 import { Home } from "./Home";
 import { ProjectView } from "./ProjectView";
@@ -49,6 +50,9 @@ export function MainApp({ dark }: { dark: boolean }) {
   };
 
   useOpenProjectEvent(openTab);
+  useEffect(() => {
+    registerAction("project.open", openTab);
+  }, [openTab]);
 
   const byRoot = new Map((projects ?? []).map((p) => [p.root, p]));
   const activeProject = byRoot.get(active);

@@ -9,6 +9,21 @@ import type {} from "../github.com/wailsapp/wails/v3/internal/eventdata.js";
 import "../github.com/wailsapp/wails/v3/internal/eventcreate.js";
 
 /**
+ * Name of the custom event "op:done".
+ */
+export const OpDone = "op:done";
+
+/**
+ * Name of the custom event "op:progress".
+ */
+export const OpProgress = "op:progress";
+
+/**
+ * Name of the custom event "op:start".
+ */
+export const OpStart = "op:start";
+
+/**
  * Name of the custom event "open-project".
  */
 export const OpenProject = "open-project";
