@@ -1,0 +1,120 @@
+/* History tool window (bottom). Shares row styles with ../files/files.css. */
+
+.hf-history {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.hf-history-tabs {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.hf-history-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.hf-htab {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 4px 0 10px;
+  border-radius: 5px;
+  color: var(--muted);
+  white-space: nowrap;
+  cursor: default;
+}
+
+.hf-htab:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.hf-htab.active {
+  background: var(--selected);
+  color: var(--text);
+}
+
+.hf-htab:hover .hf-tab-close,
+.hf-htab.active .hf-tab-close {
+  opacity: 1;
+}
+
+.hf-history-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.hf-history-list {
+  flex: none;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.hf-history-detail {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.hf-history-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.hf-detail-subject {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+
+.hf-commits .hf-row {
+  gap: 10px;
+}
+
+.hf-patch {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  overflow: auto;
+  font: 12px/1.55 var(--mono);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.hf-patch-line {
+  padding: 0 10px;
+  white-space: pre;
+}
+
+.hf-patch-line.meta {
+  color: var(--muted);
+}
+
+.hf-patch-line.hunk {
+  color: var(--st-modified);
+  background: color-mix(in srgb, var(--st-modified) 8%, transparent);
+}
+
+.hf-patch-line.add {
+  background: color-mix(in srgb, var(--st-added) 16%, transparent);
+}
+
+.hf-patch-line.del {
+  background: color-mix(in srgb, var(--st-conflict) 14%, transparent);
+}

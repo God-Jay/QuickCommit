@@ -37,6 +37,73 @@ export interface ApplyResult {
 }
 
 /**
+ * Blame is `git blame --porcelain` for one file.
+ */
+export interface Blame {
+    "commits": { [_ in string]?: BlameCommit } | null;
+    "chunks": BlameChunk[] | null;
+    "lines": number;
+}
+
+/**
+ * BlameChunk is a run of consecutive lines last changed by one commit.
+ */
+export interface BlameChunk {
+    "hash": string;
+
+    /**
+     * first line in the blamed file, 1-based
+     */
+    "start": number;
+    "count": number;
+
+    /**
+     * first line in that commit's version of the file
+     */
+    "origStart": number;
+
+    /**
+     * the file's name in that commit
+     */
+    "path": string;
+}
+
+/**
+ * BlameCommit is a commit that last touched some lines of a blamed file.
+ */
+export interface BlameCommit {
+    "hash": string;
+    "author": string;
+
+    /**
+     * without the angle brackets
+     */
+    "authorMail": string;
+
+    /**
+     * Unix seconds
+     */
+    "authorTime": number;
+    "committer": string;
+    "committerTime": number;
+    "summary": string;
+
+    /**
+     * Previous is the commit before this one that touched the file, and
+     * PreviousPath the file's name there (it follows renames). Empty for a
+     * boundary (root) commit.
+     */
+    "previous": string;
+    "previousPath": string;
+    "boundary": boolean;
+
+    /**
+     * lines changed in the working tree
+     */
+    "uncommitted": boolean;
+}
+
+/**
  * BranchInfo describes HEAD and its upstream, from `git status --branch`.
  */
 export interface BranchInfo {
@@ -392,6 +459,76 @@ export interface FileContent {
 }
 
 /**
+ * FindFile groups the matches in one file.
+ */
+export interface FindFile {
+    "path": string;
+    "lines": FindLine[] | null;
+}
+
+/**
+ * FindLine is one matching line.
+ */
+export interface FindLine {
+    /**
+     * 1-based
+     */
+    "line": number;
+
+    /**
+     * the line, shortened around the match when very long
+     */
+    "text": string;
+    "ranges": FindRange[] | null;
+}
+
+/**
+ * FindOptions is a Find in Files query.
+ */
+export interface FindOptions {
+    "query": string;
+    "caseSensitive": boolean;
+    "wholeWord": boolean;
+    "regex": boolean;
+
+    /**
+     * matching lines; 0 means 2000
+     */
+    "maxResults": number;
+}
+
+/**
+ * FindRange is a match within a line, in UTF-16 code units (Monaco columns
+ * minus one), end exclusive.
+ */
+export interface FindRange {
+    "start": number;
+    "end": number;
+}
+
+/**
+ * FindResult is every match, grouped by file in the order found.
+ */
+export interface FindResult {
+    "files": FindFile[] | null;
+
+    /**
+     * matching lines
+     */
+    "total": number;
+
+    /**
+     * stopped at MaxResults
+     */
+    "truncated": boolean;
+
+    /**
+     * "ripgrep" or "git grep"
+     */
+    "engine": string;
+}
+
+/**
  * GraphEdge is one line segment drawn in a row.
  */
 export interface GraphEdge {
@@ -434,6 +571,28 @@ export interface GraphRow {
 }
 
 /**
+ * GutterChange is one changed block of a working-tree file compared with
+ * HEAD, as `git diff -U0` reports it. Line numbers are 1-based; a count of 0
+ * means the start is the line before the insertion or deletion point.
+ */
+export interface GutterChange {
+    "oldStart": number;
+    "oldLines": number;
+    "newStart": number;
+    "newLines": number;
+
+    /**
+     * "added", "modified" or "deleted"
+     */
+    "kind": string;
+
+    /**
+     * the lines at HEAD that this block replaced
+     */
+    "oldText": string;
+}
+
+/**
  * HistoryOutcome is the result of an operation that can stop halfway
  * (cherry-pick, revert, rebase): on conflicts, or at an "edit" step of an
  * interactive rebase, the repository is left in that state for the user to
@@ -459,6 +618,34 @@ export interface HistoryOutcome {
      * git's messages
      */
     "output": string;
+}
+
+/**
+ * LineRevision is a commit that changed some of the selected lines, with
+ * the part of its diff that touches them.
+ */
+export interface LineRevision {
+    "hash": string;
+    "parents": string[] | null;
+    "author": string;
+    "email": string;
+    "time": number;
+    "subject": string;
+
+    /**
+     * the file's path in this commit
+     */
+    "path": string;
+
+    /**
+     * its path in the parent, when renamed
+     */
+    "oldPath"?: string;
+
+    /**
+     * unified diff limited to the lines
+     */
+    "patch": string;
 }
 
 /**
@@ -585,6 +772,77 @@ export interface PatchOptions {
 }
 
 /**
+ * PathChange is a file changed between two revisions.
+ */
+export interface PathChange {
+    "path": string;
+
+    /**
+     * for renames and copies
+     */
+    "oldPath"?: string;
+
+    /**
+     * added, modified, deleted or renamed
+     */
+    "status": Status;
+}
+
+/**
+ * PathHistory is a page of `git log -- path`, newest first.
+ */
+export interface PathHistory {
+    "isDir": boolean;
+    "revisions": PathRevision[] | null;
+
+    /**
+     * older commits exist past this page
+     */
+    "more": boolean;
+}
+
+/**
+ * PathRevision is one commit in the history of a file or directory.
+ */
+export interface PathRevision {
+    "hash": string;
+    "parents": string[] | null;
+    "author": string;
+    "email": string;
+
+    /**
+     * author time, Unix seconds
+     */
+    "time": number;
+    "subject": string;
+
+    /**
+     * For a file: its path in this commit, its path in the parent when this
+     * commit renamed it, and how this commit changed it (empty for a merge
+     * that lists no change).
+     */
+    "path": string;
+    "oldPath"?: string;
+    "status"?: Status;
+}
+
+/**
+ * ProjectFiles is what the Project tool window shows: every tracked file
+ * plus the untracked ones that are not ignored.
+ */
+export interface ProjectFiles {
+    /**
+     * sorted, forward slashes, relative to the root
+     */
+    "files": string[] | null;
+
+    /**
+     * submodules and nested repositories (no content to view)
+     */
+    "submodules": string[] | null;
+}
+
+/**
  * PushedInfo says which of the given commits the current branch's upstream
  * already has: rewriting them needs a force push.
  */
@@ -659,6 +917,33 @@ export interface Ref {
      * the branch HEAD is on
      */
     "current": boolean;
+}
+
+/**
+ * RefChoice is a branch or tag to compare with.
+ */
+export interface RefChoice {
+    /**
+     * short name
+     */
+    "name": string;
+
+    /**
+     * branch, remote or tag
+     */
+    "kind": RefKind;
+    "current": boolean;
+}
+
+/**
+ * RefComparison is the file list of a branch comparison.
+ */
+export interface RefComparison {
+    /**
+     * left side of the file diffs: the merge base (A...B) or A itself
+     */
+    "base": string;
+    "files": PathChange[] | null;
 }
 
 /**

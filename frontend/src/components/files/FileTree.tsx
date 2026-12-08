@@ -1,0 +1,224 @@
+import { useEffect, useMemo, useRef } from "react";
+import { Chevron, File, Folder } from "../../icons";
+import { showContextMenu, type MenuItem } from "../../ui/ContextMenu";
+import { compareWithBranch, copyText, joinPath, reveal, revealLabel, openCompareBranches } from "./dialogs";
+import { filesStore, openViewerTab, type FileList } from "./store";
+import { showHistory } from "../history/store";
+import { SubmoduleIcon } from "./icons";
+import { VirtualList, type VirtualListHandle } from "./VirtualList";
+
+const ROW = 22;
+
+interface DirNode {
+  name: string;
+  path: string;
+  dirs: DirNode[];
+  files: { name: string; path: string; submodule: boolean }[];
+}
+
+const cmp = (a: string, b: string) => {
+  const x = a.toLowerCase();
+  const y = b.toLowerCase();
+  return x < y ? -1 : x > y ? 1 : a < b ? -1 : a > b ? 1 : 0;
+};
+
+function buildDirTree(files: string[], submodules: string[]): DirNode {
+  const root: DirNode = { name: "", path: "", dirs: [], files: [] };
+  const dirs = new Map<string, DirNode>([["", root]]);
+  const dirOf = (path: string): DirNode => {
+    let d = dirs.get(path);
+    if (d) return d;
+    const slash = path.lastIndexOf("/");
+    const parent = dirOf(slash < 0 ? "" : path.slice(0, slash));
+    d = { name: path.slice(slash + 1), path, dirs: [], files: [] };
+    parent.dirs.push(d);
+    dirs.set(path, d);
+    return d;
+  };
+  const add = (path: string, submodule: boolean) => {
+    const slash = path.lastIndexOf("/");
+    dirOf(slash < 0 ? "" : path.slice(0, slash)).files.push({ name: path.slice(slash + 1), path, submodule });
+  };
+  for (const f of files) add(f, false);
+  for (const s of submodules) add(s, true);
+  const sort = (d: DirNode) => {
+    d.dirs.sort((a, b) => cmp(a.name, b.name));
+    d.files.sort((a, b) => cmp(a.name, b.name));
+    d.dirs.forEach(sort);
+  };
+  sort(root);
+  return root;
+}
+
+export interface TreeRow {
+  kind: "root" | "dir" | "file" | "submodule";
+  path: string;
+  name: string;
+  depth: number;
+  parent: string | null;
+  hasChildren: boolean;
+}
+
+function flatten(root: DirNode, rootName: string, expanded: Set<string>): TreeRow[] {
+  const rows: TreeRow[] = [{ kind: "root", path: "", name: rootName, depth: 0, parent: null, hasChildren: true }];
+  const walk = (d: DirNode, depth: number) => {
+    if (!expanded.has(d.path)) return;
+    for (const sub of d.dirs) {
+      rows.push({ kind: "dir", path: sub.path, name: sub.name, depth, parent: d.path, hasChildren: true });
+      walk(sub, depth + 1);
+    }
+    for (const f of d.files) rows.push({ kind: f.submodule ? "submodule" : "file", path: f.path, name: f.name, depth, parent: d.path, hasChildren: false });
+  };
+  walk(root, 1);
+  return rows;
+}
+
+interface Props {
+  root: string;
+  rootName: string;
+  list: FileList;
+  selected: string | null;
+  expanded: Set<string>;
+  revealNonce: number;
+}
+
+/** The Project view: tracked and unignored files, coloured by status, virtualized. */
+export function FileTree({ root, rootName, list, selected, expanded, revealNonce }: Props) {
+  const tree = useMemo(() => buildDirTree(list.files.files ?? [], list.files.submodules ?? []), [list.files]);
+  const rows = useMemo(() => flatten(tree, rootName, expanded), [tree, rootName, expanded]);
+  const vl = useRef<VirtualListHandle>(null);
+  const selIndex = rows.findIndex((r) => r.path === selected);
+  const store = filesStore(root);
+
+  // Scroll to the selection when something asked for it (file.open, Select Opened File).
+  const lastNonce = useRef(revealNonce);
+  useEffect(() => {
+    if (revealNonce !== lastNonce.current && selIndex >= 0) {
+      lastNonce.current = revealNonce;
+      vl.current?.scrollToIndex(selIndex, true);
+    }
+  }, [revealNonce, selIndex]);
+
+  const select = (path: string) => store.set((s) => ({ ...s, treeSelected: path }));
+  const setExpanded = (path: string, open: boolean) =>
+    store.set((s) => {
+      const next = new Set(s.expanded);
+      if (open) next.add(path);
+      else next.delete(path);
+      return { ...s, expanded: next };
+    });
+  const open = (row: TreeRow) => {
+    if (row.kind === "file") openViewerTab(root, row.path);
+    else if (row.hasChildren) setExpanded(row.path, !expanded.has(row.path));
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const row = rows[selIndex];
+    const go = (i: number) => {
+      const r = rows[Math.max(0, Math.min(rows.length - 1, i))];
+      if (r) {
+        select(r.path);
+        vl.current?.scrollToIndex(rows.indexOf(r));
+      }
+    };
+    switch (e.key) {
+      case "ArrowDown":
+        go(selIndex + 1);
+        break;
+      case "ArrowUp":
+        go(selIndex < 0 ? 0 : selIndex - 1);
+        break;
+      case "Home":
+        go(0);
+        break;
+      case "End":
+        go(rows.length - 1);
+        break;
+      case "PageDown":
+        go(selIndex + 15);
+        break;
+      case "PageUp":
+        go(selIndex - 15);
+        break;
+      case "ArrowRight":
+        if (!row) return;
+        if (row.hasChildren && !expanded.has(row.path)) setExpanded(row.path, true);
+        else if (row.hasChildren) go(selIndex + 1);
+        break;
+      case "ArrowLeft":
+        if (!row) return;
+        if (row.hasChildren && expanded.has(row.path) && row.kind !== "root") setExpanded(row.path, false);
+        else if (row.parent !== null) go(rows.findIndex((r) => r.path === row.parent && r.kind !== "file"));
+        break;
+      case "Enter":
+        if (row) open(row);
+        break;
+      default:
+        return;
+    }
+    e.preventDefault();
+  };
+
+  const menu = (e: React.MouseEvent, row: TreeRow) => {
+    select(row.path);
+    const isDir = row.kind !== "file";
+    const items: (MenuItem | false)[] = [
+      row.kind === "file" && { label: "Open", onClick: () => openViewerTab(root, row.path) },
+      row.kind === "file" && { label: "Annotate", onClick: () => openViewerTab(root, row.path, { annotate: true }) },
+      row.kind !== "submodule" && { label: "Show History", onClick: () => showHistory(root, row.path) },
+      { separator: true },
+      { label: "Copy Path", onClick: () => copyText(joinPath(root, row.path), "Path copied") },
+      row.kind !== "root" && { label: "Copy Relative Path", onClick: () => copyText(row.path, "Path copied") },
+      { label: revealLabel, onClick: () => reveal(root, row.path) },
+      { separator: true },
+      row.kind !== "submodule" && { label: "Compare with Branch…", onClick: () => compareWithBranch(root, row.path, isDir) },
+      row.kind === "root" && { label: "Compare Branches…", onClick: () => openCompareBranches(root) },
+    ];
+    showContextMenu(e, items);
+  };
+
+  return (
+    <VirtualList
+      ref={vl}
+      className="tree hf-tree"
+      role="tree"
+      ariaLabel="Project files"
+      count={rows.length}
+      rowHeight={ROW}
+      onKeyDown={onKeyDown}
+      renderRow={(i, style) => {
+        const row = rows[i];
+        const isOpen = row.hasChildren && expanded.has(row.path);
+        const status = row.kind === "file" ? list.status.get(row.path) : undefined;
+        const tinted = row.kind === "dir" && list.changedDirs.has(row.path);
+        return (
+          <div
+            key={`${row.kind}:${row.path}`}
+            role="treeitem"
+            aria-selected={i === selIndex}
+            aria-expanded={row.hasChildren ? isOpen : undefined}
+            className={`row ${i === selIndex ? "selected" : ""}`}
+            style={{ ...style, paddingLeft: 4 + row.depth * 16 }}
+            onMouseDown={() => select(row.path)}
+            onDoubleClick={() => open(row)}
+            onContextMenu={(e) => menu(e, row)}
+            title={row.kind === "submodule" ? `${row.path} (submodule)` : undefined}
+          >
+            <span
+              className={`chevron ${isOpen ? "open" : ""} ${row.hasChildren ? "" : "hidden"}`}
+              onMouseDown={(e) => {
+                e.stopPropagation();
+                select(row.path);
+                if (row.hasChildren) setExpanded(row.path, !isOpen);
+              }}
+            >
+              <Chevron />
+            </span>
+            <span className="icon">{row.kind === "file" ? <File /> : row.kind === "submodule" ? <SubmoduleIcon /> : <Folder />}</span>
+            <span className={`name ${row.kind === "root" ? "root" : ""} ${status ? `st-${status}` : ""} ${tinted ? "hf-dir-changed" : ""}`}>{row.name}</span>
+          </div>
+        );
+      }}
+    />
+  );
+}

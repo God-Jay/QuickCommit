@@ -15,6 +15,11 @@ import { LogView } from "./components/LogView";
 import { CommitIcon, LogIcon, ProjectIcon } from "./icons";
 import { OperationBanner } from "./components/conflicts";
 import { ConsoleIcon, ConsoleWindow, MoreMenu, StashIcon, StashWindow } from "./components/tools";
+// History, annotate, project files (M3.1, M3.2, M4)
+import { ProjectTool } from "./components/files/ProjectTool";
+import { FilesBarItem } from "./components/files/FilesBarItem";
+import { HistoryIcon } from "./components/files/icons";
+import { HistoryTool } from "./components/history/HistoryTool";
 
 export interface ProjectContext {
   root: string;
@@ -71,7 +76,14 @@ export const toolWindows: ToolWindowDef[] = [
     icon: <ProjectIcon />,
     side: "left",
     hotkey: "mod+1",
-    render: () => <div className="empty placeholder">Project files are coming.</div>,
+    render: (c) => <ProjectTool root={c.root} rootName={c.project.name || c.root.slice(c.root.lastIndexOf("/") + 1)} active={c.active && c.visible} dark={c.dark} />,
+  },
+  {
+    id: "history",
+    title: "History",
+    icon: <HistoryIcon />,
+    side: "bottom",
+    render: (c) => <HistoryTool root={c.root} active={c.active && c.visible} dark={c.dark} />,
   },
 
   // --- Conflicts, stash, patches, command log, worktrees, settings (M3.3, M5) ---
@@ -99,6 +111,7 @@ export const projectBarItems: BarItemDef[] = [
   // --- Branches, remotes, fetch/pull/push (M2.3–M2.5) ---
 
   // --- History and files (M3.1, M3.2, M4) ---
+  { id: "files", render: (c) => <FilesBarItem root={c.root} active={c.active} /> },
 
   // --- Conflicts and tools (M3.3, M5) ---
   { id: "tools-more", render: (c) => <MoreMenu root={c.root} active={c.active} /> },

@@ -42,7 +42,18 @@ func TestWatcherReportsChanges(t *testing.T) {
 	if err := w.Watch(root, filepath.Join(root, ".git")); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(300 * time.Millisecond) // let the stream settle
+	// Let the stream settle: events from `git init` can still arrive late
+	// when the machine is busy, so wait until nothing comes for a while.
+	drain := func() {
+		for {
+			select {
+			case <-changes:
+			case <-time.After(700 * time.Millisecond):
+				return
+			}
+		}
+	}
+	drain()
 
 	// Noise inside .git is ignored.
 	os.MkdirAll(filepath.Join(root, ".git", "objects", "ab"), 0o755)
@@ -53,6 +64,7 @@ func TestWatcherReportsChanges(t *testing.T) {
 	case <-time.After(800 * time.Millisecond):
 	}
 
+	drain()
 	// A burst of writes is reported once.
 	for i := 0; i < 5; i++ {
 		os.WriteFile(filepath.Join(root, "f.txt"), []byte{byte(i)}, 0o644)

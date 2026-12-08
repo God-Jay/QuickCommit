@@ -1,0 +1,222 @@
+/**
+ * Per-project state of the Project tool window. It lives outside React
+ * because the tool window unmounts when another left tool window is shown,
+ * and because file.open can arrive before it was ever shown.
+ */
+import { useEffect, useState } from "react";
+import { FilesService, GitService } from "../../../bindings/quickcommit";
+import type { ProjectFiles, Status } from "../../../bindings/quickcommit/internal/git/models";
+import { runAction } from "../../actions";
+import { createStore } from "../../ui/store";
+import { useRepoChanged } from "../../api";
+
+export interface ViewerTab {
+  /** `${rev}:${path}`; rev is WORKTREE for the file on disk. */
+  key: string;
+  path: string;
+  /** A revision to show instead of the file on disk (Annotate Previous Revision). */
+  rev?: string;
+  annotate: boolean;
+}
+
+export interface FilesState {
+  tabs: ViewerTab[];
+  active: string | null;
+  /** Scroll the viewer of tab `key` to `line`; nonce makes repeats count. */
+  reveal: { key: string; line: number; nonce: number } | null;
+  /** Selected row in the tree, and directories expanded there. */
+  treeSelected: string | null;
+  expanded: Set<string>;
+  /** Bumped when the tree should scroll to treeSelected. */
+  treeRevealNonce: number;
+}
+
+const WORKTREE = "WORKTREE";
+
+export function tabKey(path: string, rev?: string) {
+  return `${rev || WORKTREE}:${path}`;
+}
+
+const stores = new Map<string, ReturnType<typeof createStore<FilesState>>>();
+
+export function filesStore(root: string) {
+  let s = stores.get(root);
+  if (!s) {
+    s = createStore<FilesState>({ tabs: [], active: null, reveal: null, treeSelected: null, expanded: new Set([""]), treeRevealNonce: 0 });
+    stores.set(root, s);
+  }
+  return s;
+}
+
+let nonce = 1;
+
+export interface OpenOptions {
+  line?: number;
+  rev?: string;
+  /** true: turn annotations on; false: leave as they are. */
+  annotate?: boolean;
+}
+
+/** Opens (or focuses) a viewer tab and optionally reveals a line. */
+export function openViewerTab(root: string, path: string, o: OpenOptions = {}) {
+  const key = tabKey(path, o.rev);
+  filesStore(root).set((s) => {
+    const existing = s.tabs.find((t) => t.key === key);
+    const tabs = existing
+      ? s.tabs.map((t) => (t.key === key && o.annotate ? { ...t, annotate: true } : t))
+      : [...s.tabs, { key, path, rev: o.rev, annotate: !!o.annotate }];
+    const expanded = new Set(s.expanded);
+    if (!o.rev) for (const d of parentDirs(path)) expanded.add(d);
+    return {
+      ...s,
+      tabs,
+      active: key,
+      reveal: o.line ? { key, line: o.line, nonce: nonce++ } : s.reveal,
+      treeSelected: o.rev ? s.treeSelected : path,
+      expanded,
+      treeRevealNonce: o.rev ? s.treeRevealNonce : s.treeRevealNonce + 1,
+    };
+  });
+  if (!o.rev) addRecent(root, path);
+}
+
+/** openViewerTab, then brings the Project tool window up. */
+export function showInViewer(root: string, path: string, o: OpenOptions = {}) {
+  openViewerTab(root, path, o);
+  runAction("toolwindow.show", root, "project");
+}
+
+export function closeViewerTabs(root: string, keys: string[]) {
+  const drop = new Set(keys);
+  filesStore(root).set((s) => {
+    const idx = s.tabs.findIndex((t) => t.key === s.active);
+    const tabs = s.tabs.filter((t) => !drop.has(t.key));
+    let active = s.active;
+    if (active && drop.has(active)) {
+      // Like an IDE: move to the neighbour of the closed tab.
+      const rest = s.tabs.slice(0, idx).filter((t) => !drop.has(t.key));
+      active = rest.length > 0 ? rest[rest.length - 1].key : (tabs[0]?.key ?? null);
+    }
+    return { ...s, tabs, active };
+  });
+}
+
+export function setAnnotate(root: string, key: string, on: boolean) {
+  filesStore(root).set((s) => ({ ...s, tabs: s.tabs.map((t) => (t.key === key ? { ...t, annotate: on } : t)) }));
+}
+
+/** "a/b/c.txt" → ["", "a", "a/b"]. */
+export function parentDirs(path: string): string[] {
+  const out = [""];
+  const parts = path.split("/");
+  for (let i = 1; i < parts.length; i++) out.push(parts.slice(0, i).join("/"));
+  return out;
+}
+
+// ---- recent files ---------------------------------------------------------
+
+const RECENT_MAX = 50;
+const recentKey = (root: string) => `qc.recentFiles:${root}`;
+
+export function recentFiles(root: string): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(recentKey(root)) ?? "[]");
+    return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function addRecent(root: string, path: string) {
+  const list = [path, ...recentFiles(root).filter((p) => p !== path)].slice(0, RECENT_MAX);
+  try {
+    localStorage.setItem(recentKey(root), JSON.stringify(list));
+  } catch {
+    // storage unavailable
+  }
+}
+
+// ---- file list with statuses ---------------------------------------------
+
+export interface FileList {
+  files: ProjectFiles;
+  status: Map<string, Status>;
+  /** Paths of changed files' parent directories, to tint them in the tree. */
+  changedDirs: Set<string>;
+}
+
+const lists = new Map<string, ReturnType<typeof createStore<FileList | null>>>();
+const loading = new Map<string, Promise<FileList | null>>();
+const again = new Set<string>();
+
+function listStore(root: string) {
+  let s = lists.get(root);
+  if (!s) {
+    s = createStore<FileList | null>(null);
+    lists.set(root, s);
+  }
+  return s;
+}
+
+function sameList(a: string[], b: string[]) {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+/** Reloads the file list and statuses (one load at a time per project). */
+export function loadFileList(root: string): Promise<FileList | null> {
+  const running = loading.get(root);
+  if (running) {
+    // Something changed while loading: load once more afterwards.
+    again.add(root);
+    return running;
+  }
+  const p = (async () => {
+    try {
+      const [files, snap] = await Promise.all([FilesService.ListFiles(root), GitService.Snapshot(root)]);
+      if (!files) return null;
+      const status = new Map<string, Status>();
+      const changedDirs = new Set<string>();
+      for (const c of snap?.changes ?? []) {
+        status.set(c.path, c.status);
+        for (const d of parentDirs(c.path)) changedDirs.add(d);
+      }
+      // Keep the old file list object when nothing was added or removed, so
+      // the tree (memoized on it) isn't rebuilt on every change event.
+      const prev = listStore(root).get()?.files;
+      const next = { files: files.files ?? [], submodules: files.submodules ?? [] };
+      const same = prev && sameList(prev.files ?? [], next.files) && sameList(prev.submodules ?? [], next.submodules);
+      const list: FileList = { files: same ? prev : next, status, changedDirs };
+      listStore(root).set(list);
+      return list;
+    } finally {
+      loading.delete(root);
+      if (again.delete(root)) loadFileList(root).catch(() => undefined);
+    }
+  })();
+  loading.set(root, p);
+  return p;
+}
+
+/** The project's files, loaded on first use and kept current while mounted. */
+export function useFileList(root: string): { list: FileList | null; error: string | null; reload: () => void } {
+  const list = listStore(root).use();
+  const [error, setError] = useState<string | null>(null);
+  const reload = () => {
+    loadFileList(root)
+      .then(() => setError(null))
+      .catch((err) => setError(err instanceof Error ? err.message : String(err?.message ?? err)));
+  };
+  useEffect(reload, [root]);
+  useRepoChanged(root, reload);
+  return { list, error, reload };
+}
+
+/** The selected text of each project's visible viewer, to seed Find in Files. */
+export const viewerSelection = new Map<string, () => string>();
+
+/** The current list, loading it if needed (for popups opened by hotkey). */
+export async function getFileList(root: string): Promise<FileList | null> {
+  return listStore(root).get() ?? (await loadFileList(root));
+}
