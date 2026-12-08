@@ -18,6 +18,8 @@ import type * as settings$0 from "../../../../../quickcommit/internal/settings/m
 declare module "@wailsio/runtime" {
     namespace Events {
         interface CustomEvents {
+            "askpass:done": main$0.AuthPromptDone;
+            "askpass:prompt": main$0.AuthPrompt;
             "autofetch:failed": main$0.AutoFetchFailure;
             "console:commands": git$0.CommandRecord[] | null;
             "op:done": main$0.OpEvent;

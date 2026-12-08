@@ -104,6 +104,94 @@ export interface BlameCommit {
 }
 
 /**
+ * BranchComparison is "Compare with Current": the commits only on each
+ * side and the files that differ between the two tips.
+ */
+export interface BranchComparison {
+    /**
+     * usually the current branch
+     */
+    "base": string;
+
+    /**
+     * the selected branch
+     */
+    "other": string;
+
+    /**
+     * base..other
+     */
+    "onlyInOther": CommitInfo[] | null;
+
+    /**
+     * other..base
+     */
+    "onlyInBase": CommitInfo[] | null;
+
+    /**
+     * base → other
+     */
+    "files": Change[] | null;
+}
+
+/**
+ * BranchEntry is a branch as the branch popup shows it.
+ */
+export interface BranchEntry {
+    /**
+     * main, origin/main
+     */
+    "name": string;
+
+    /**
+     * refs/heads/main, refs/remotes/origin/main
+     */
+    "ref": string;
+
+    /**
+     * remote name, for remote-tracking branches
+     */
+    "remote": string;
+
+    /**
+     * branch name on the remote (origin/feat/x → feat/x)
+     */
+    "short": string;
+
+    /**
+     * HEAD is on this branch
+     */
+    "current": boolean;
+
+    /**
+     * local branches: e.g. origin/main
+     */
+    "upstream": string;
+
+    /**
+     * the upstream no longer exists
+     */
+    "gone": boolean;
+
+    /**
+     * commits not on the upstream
+     */
+    "ahead": number;
+
+    /**
+     * upstream commits not here
+     */
+    "behind": number;
+    "hash": string;
+
+    /**
+     * committer time of the tip, Unix seconds
+     */
+    "time": number;
+    "subject": string;
+}
+
+/**
  * BranchInfo describes HEAD and its upstream, from `git status --branch`.
  */
 export interface BranchInfo {
@@ -132,6 +220,36 @@ export interface BranchInfo {
      * commits on upstream not on HEAD
      */
     "behind": number;
+}
+
+/**
+ * BranchList is everything the branch popup shows.
+ */
+export interface BranchList {
+    /**
+     * current branch; "" when detached
+     */
+    "head": string;
+    "headHash": string;
+    "state": State;
+    "local": BranchEntry[] | null;
+    "remote": BranchEntry[] | null;
+    "tags": TagEntry[] | null;
+
+    /**
+     * remote names
+     */
+    "remotes": string[] | null;
+
+    /**
+     * recently checked out local branches, newest first
+     */
+    "recent": string[] | null;
+
+    /**
+     * full ref names
+     */
+    "favorites": string[] | null;
 }
 
 /**
@@ -176,6 +294,49 @@ export interface Change {
     "origPath"?: string;
     "status": Status;
     "submodule": boolean;
+}
+
+/**
+ * CheckoutMode says how to deal with local changes.
+ */
+export enum CheckoutMode {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    /**
+     * fail with *LocalChangesError
+     */
+    CheckoutNormal = "",
+
+    /**
+     * stash, checkout, unstash
+     */
+    CheckoutSmart = "smart",
+
+    /**
+     * discard local changes
+     */
+    CheckoutForce = "force",
+};
+
+/**
+ * CheckoutRequest names what to check out.
+ */
+export interface CheckoutRequest {
+    /**
+     * local branch, remote branch (origin/x), tag or revision
+     */
+    "ref": string;
+
+    /**
+     * Remote marks Ref as a remote-tracking branch: a local branch
+     * NewBranch (default: the name on the remote) is created to track it,
+     * or checked out if it already exists.
+     */
+    "remote": boolean;
+    "newBranch": string;
 }
 
 /**
@@ -621,6 +782,19 @@ export interface HistoryOutcome {
 }
 
 /**
+ * IntegrateResult is the outcome of a merge, rebase or pull.
+ */
+export interface IntegrateResult {
+    /**
+     * Status: "ok", "upToDate", "conflicts" (the repository is now mid-merge
+     * or mid-rebase), or "localChanges" (refused; Files are in the way).
+     */
+    "status": string;
+    "files"?: string[] | null;
+    "output": string;
+}
+
+/**
  * LineRevision is a commit that changed some of the selected lines, with
  * the part of its diff that touches them.
  */
@@ -763,6 +937,36 @@ export interface MergeInput {
 }
 
 /**
+ * MergeOptions are the Merge dialog's options.
+ */
+export interface MergeOptions {
+    "branch": string;
+    "noFF": boolean;
+    "ffOnly": boolean;
+    "squash": boolean;
+    "noCommit": boolean;
+    "message": string;
+}
+
+/**
+ * NewBranchOptions creates a branch.
+ */
+export interface NewBranchOptions {
+    "name": string;
+
+    /**
+     * "" = HEAD
+     */
+    "startPoint": string;
+    "checkout": boolean;
+
+    /**
+     * reset an existing branch of that name
+     */
+    "overwrite": boolean;
+}
+
+/**
  * PatchOptions selects what Create Patch exports: committed changes when
  * Commits is set, otherwise the local changes of Paths (all when empty).
  */
@@ -843,6 +1047,86 @@ export interface ProjectFiles {
 }
 
 /**
+ * PullOptions are the Pull dialog's options.
+ */
+export interface PullOptions {
+    "remote": string;
+
+    /**
+     * branch name on the remote; "" = the upstream
+     */
+    "branch": string;
+    "rebase": boolean;
+    "ffOnly": boolean;
+    "noCommit": boolean;
+    "squash": boolean;
+}
+
+/**
+ * PushOptions describe one push.
+ */
+export interface PushOptions {
+    "remote": string;
+
+    /**
+     * Source is what to push: a local branch name, or a commit hash to push
+     * only up to that commit. "" = the current branch.
+     */
+    "source": string;
+
+    /**
+     * branch name on the remote
+     */
+    "target": string;
+
+    /**
+     * SetUpstream makes the current branch track Remote/Target.
+     */
+    "setUpstream": boolean;
+
+    /**
+     * Tags: "" = none, "follow" = annotated tags on the pushed commits, "all".
+     */
+    "tags": string;
+    "forceWithLease": boolean;
+}
+
+/**
+ * PushResult reports how a push went.
+ */
+export interface PushResult {
+    /**
+     * Status: "ok", or "rejected" when the remote has commits we don't
+     * (non-fast-forward): merge or rebase, then push again.
+     */
+    "status": string;
+    "output": string;
+}
+
+/**
+ * PushTarget is where the Push dialog pushes by default.
+ */
+export interface PushTarget {
+    /**
+     * the branch to push; "" when HEAD is detached
+     */
+    "branch": string;
+    "current": boolean;
+    "remote": string;
+
+    /**
+     * branch name on the remote
+     */
+    "target": string;
+
+    /**
+     * false: push with --set-upstream
+     */
+    "hasUpstream": boolean;
+    "remotes": string[] | null;
+}
+
+/**
  * PushedInfo says which of the given commits the current branch's upstream
  * already has: rewriting them needs a force push.
  */
@@ -876,6 +1160,19 @@ export interface RebaseEntry {
      * author time, Unix seconds
      */
     "time": number;
+}
+
+/**
+ * RebaseOptions are the Rebase dialog's options.
+ */
+export interface RebaseOptions {
+    "onto": string;
+
+    /**
+     * "" = the current branch; else check this branch out first
+     */
+    "branch": string;
+    "autostash": boolean;
 }
 
 /**
@@ -971,6 +1268,19 @@ export enum RefKind {
      */
     RefHead = "head",
 };
+
+/**
+ * Remote is a configured remote.
+ */
+export interface Remote {
+    "name": string;
+    "fetchUrl": string;
+
+    /**
+     * same as FetchURL unless set separately
+     */
+    "pushUrl": string;
+}
 
 /**
  * ResetMode is how Reset Current Branch moves HEAD.
@@ -1110,6 +1420,88 @@ export enum Status {
     StatusUntracked = "untracked",
     StatusConflict = "conflict",
 };
+
+/**
+ * TagEntry is one tag.
+ */
+export interface TagEntry {
+    "name": string;
+
+    /**
+     * the commit it points at
+     */
+    "hash": string;
+    "annotated": boolean;
+
+    /**
+     * annotated tags: first line of the message; else the commit's
+     */
+    "subject": string;
+    "time": number;
+}
+
+/**
+ * TagOptions create a tag.
+ */
+export interface TagOptions {
+    "name": string;
+
+    /**
+     * "" = HEAD
+     */
+    "commit": string;
+
+    /**
+     * non-empty makes an annotated tag
+     */
+    "message": string;
+
+    /**
+     * replace an existing tag
+     */
+    "force": boolean;
+}
+
+/**
+ * UpdateOptions is how Update Project integrates the upstream.
+ */
+export interface UpdateOptions {
+    /**
+     * else merge
+     */
+    "rebase": boolean;
+}
+
+/**
+ * UpdateResult summarizes Update Project.
+ */
+export interface UpdateResult {
+    /**
+     * Status: "ok", "upToDate", "noUpstream", "conflicts" (mid-merge or
+     * mid-rebase; the stash, if any, is kept) or "stashConflicts" (updated,
+     * but restoring the local changes conflicted; the stash is kept).
+     */
+    "status": string;
+    "upstream": string;
+    "old": string;
+    "new": string;
+
+    /**
+     * commits received (old..new)
+     */
+    "commits": number;
+
+    /**
+     * files changed old → new
+     */
+    "files": Change[] | null;
+
+    /**
+     * kept stash commit, when not restored
+     */
+    "stash": string;
+    "output": string;
+}
 
 /**
  * WorktreeInfo is one entry of `git worktree list --porcelain`.

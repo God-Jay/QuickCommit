@@ -9,6 +9,16 @@ import type {} from "../github.com/wailsapp/wails/v3/internal/eventdata.js";
 import "../github.com/wailsapp/wails/v3/internal/eventcreate.js";
 
 /**
+ * Name of the custom event "askpass:done".
+ */
+export const AskpassDone = "askpass:done";
+
+/**
+ * Name of the custom event "askpass:prompt".
+ */
+export const AskpassPrompt = "askpass:prompt";
+
+/**
  * Name of the custom event "autofetch:failed".
  */
 export const AutofetchFailed = "autofetch:failed";

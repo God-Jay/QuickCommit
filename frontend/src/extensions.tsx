@@ -20,6 +20,7 @@ import { ProjectTool } from "./components/files/ProjectTool";
 import { FilesBarItem } from "./components/files/FilesBarItem";
 import { HistoryIcon } from "./components/files/icons";
 import { HistoryTool } from "./components/history/HistoryTool";
+import { RemoteBarItems } from "./components/remote"; // branches, remotes, fetch/pull/push (registers their actions)
 
 export interface ProjectContext {
   root: string;
@@ -109,6 +110,7 @@ export const projectBarItems: BarItemDef[] = [
   // --- Log (M2.1, M2.2) ---
 
   // --- Branches, remotes, fetch/pull/push (M2.3–M2.5) ---
+  { id: "remote", render: (c) => <RemoteBarItems root={c.root} active={c.active} /> },
 
   // --- History and files (M3.1, M3.2, M4) ---
   { id: "files", render: (c) => <FilesBarItem root={c.root} active={c.active} /> },

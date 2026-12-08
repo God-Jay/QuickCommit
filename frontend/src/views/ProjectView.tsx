@@ -1,13 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { GitService, WindowService, type ProjectSummary } from "../../bindings/quickcommit";
+import { useCallback, useEffect, useRef } from "react";
+import { WindowService, type ProjectSummary } from "../../bindings/quickcommit";
 import { BranchStatus } from "../components/BranchStatus";
-import { hasAction, registerAction, runAction } from "../actions";
+import { registerAction, runAction } from "../actions";
 import { projectBanners, projectBarItems, toolWindows, type ProjectContext, type ToolWindowDef } from "../extensions";
 import { hotkeyLabel, useHotkey } from "../hotkeys";
 import { OpsStrip } from "../ui/OpsStrip";
 import { shortPath, STATE_LABEL } from "../format";
-import { BranchIcon } from "../icons";
-import type { BranchRef } from "../../bindings/quickcommit/internal/git/models";
 import { usePersistentState } from "../util";
 
 interface Props {
@@ -27,7 +25,6 @@ export function ProjectView({ project, active, dark }: Props) {
   const [leftTool, setLeftTool] = usePersistentState<string | null>(`qc.leftTool:${root}`, "commit");
   const [bottomTool, setBottomTool] = usePersistentState<string | null>(`qc.bottomTool:${root}`, "git");
   const [gitHeight, setGitHeight] = usePersistentState("qc.gitHeight", 260);
-  const [branchOpen, setBranchOpen] = useState(false);
   const ctx: ProjectContext = { root, project, active, dark };
 
   const left = toolWindows.filter((t) => t.side === "left");
@@ -78,11 +75,10 @@ export function ProjectView({ project, active, dark }: Props) {
     <div className="project-view">
       <header className="project-bar">
         <div className="branch-widget">
-          <button className="branch-button" onClick={() => (hasAction("branches.popup") ? runAction("branches.popup", root) : setBranchOpen(!branchOpen))} title="Branches">
+          <button className="branch-button" onClick={() => runAction("branches.popup", root)} title="Branches">
             <BranchStatus branch={project.branch} />
             <span className="caret">▾</span>
           </button>
-          {branchOpen && <BranchPopup project={project} onClose={() => setBranchOpen(false)} />}
         </div>
         {project.state && <span className="state-badge">{STATE_LABEL[project.state] ?? project.state} in progress</span>}
         <span className="spacer" />
@@ -143,67 +139,5 @@ function ToolButton({ def, activeId, active, onToggle }: { def: ToolWindowDef; a
     <button className={`stripe-btn ${activeId === def.id ? "active" : ""}`} title={label} aria-pressed={activeId === def.id} onClick={() => onToggle(def.id)}>
       {def.icon}
     </button>
-  );
-}
-
-/** Read-only for now: local and remote branches and how HEAD relates to its upstream. Branch actions are next. */
-function BranchPopup({ project, onClose }: { project: ProjectSummary; onClose: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [branches, setBranches] = useState<BranchRef[] | null>(null);
-  const [filter, setFilter] = useState("");
-
-  useEffect(() => {
-    const onDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node) && !(e.target as HTMLElement).closest(".branch-button")) onClose();
-    };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("mousedown", onDown);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("mousedown", onDown);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [onClose]);
-
-  useEffect(() => {
-    GitService.Branches(project.root)
-      .then((list) => setBranches(list ?? []))
-      .catch(() => setBranches([]));
-  }, [project.root]);
-
-  const b = project.branch;
-  const q = filter.trim().toLowerCase();
-  const shown = (branches ?? []).filter((x) => !q || x.name.toLowerCase().includes(q));
-  const local = shown.filter((x) => !x.remote);
-  const remote = shown.filter((x) => x.remote);
-
-  return (
-    <div className="popup branch-popup" ref={ref}>
-      <input className="popup-search" placeholder="Search branches" value={filter} onChange={(e) => setFilter(e.target.value)} autoFocus />
-      <div className="popup-section">
-        <div className="muted small">
-          {b.upstream ? `Tracking ${b.upstream} · ${b.ahead} ahead · ${b.behind} behind` : "No upstream branch"}
-        </div>
-      </div>
-      <div className="popup-list">
-        {branches === null && <div className="muted small popup-item">Loading…</div>}
-        {local.length > 0 && <div className="popup-label">Local</div>}
-        {local.map((x) => (
-          <div key={x.name} className={`popup-item ${x.current ? "current" : ""}`} title={x.upstream ? `→ ${x.upstream}` : undefined}>
-            <BranchIcon />
-            <span className="popup-item-name">{x.name}</span>
-            {x.upstream && <span className="muted small">{x.upstream}</span>}
-          </div>
-        ))}
-        {remote.length > 0 && <div className="popup-label">Remote</div>}
-        {remote.map((x) => (
-          <div key={x.name} className="popup-item">
-            <BranchIcon />
-            <span className="popup-item-name">{x.name}</span>
-          </div>
-        ))}
-      </div>
-      <div className="popup-footer muted small">Checkout, new branch, merge and rebase arrive with the branch milestone.</div>
-    </div>
   );
 }

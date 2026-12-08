@@ -6,6 +6,36 @@
 import * as git$0 from "./internal/git/models.js";
 
 /**
+ * AuthPrompt is one question from git or ssh. It never carries an answer.
+ */
+export interface AuthPrompt {
+    "id": number;
+
+    /**
+     * "" for clone
+     */
+    "root": string;
+
+    /**
+     * name of the window that started the operation; "" = the main window
+     */
+    "window": string;
+    "prompt": string;
+
+    /**
+     * password or passphrase: mask the input
+     */
+    "secret": boolean;
+}
+
+/**
+ * AuthPromptDone closes a prompt (answered, cancelled or timed out) in every window.
+ */
+export interface AuthPromptDone {
+    "id": number;
+}
+
+/**
  * AutoFetchFailure names the project whose background fetch failed.
  */
 export interface AutoFetchFailure {
@@ -15,11 +45,38 @@ export interface AutoFetchFailure {
 }
 
 /**
+ * CheckoutOutcome reports a checkout or new-branch operation.
+ */
+export interface CheckoutOutcome {
+    /**
+     * Status: "ok"; "localChanges" (refused, Files are in the way: offer
+     * Smart or Force checkout); "conflicts" (checked out, but restoring the
+     * stashed local changes conflicted; the stash is kept as Stash).
+     */
+    "status": string;
+    "files": string[] | null;
+    "branch": string;
+    "stash": string;
+}
+
+/**
  * ConflictList is what the conflicts dialog shows.
  */
 export interface ConflictList {
     "sides": git$0.ConflictSides;
     "files": git$0.Conflict[] | null;
+}
+
+/**
+ * DeleteOutcome reports a branch deletion.
+ */
+export interface DeleteOutcome {
+    /**
+     * NotMerged: nothing was deleted because the branch has commits not on
+     * HEAD (listed in Commits); delete again with force to lose them.
+     */
+    "notMerged": boolean;
+    "commits": git$0.CommitInfo[] | null;
 }
 
 /**
