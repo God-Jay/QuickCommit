@@ -1,12 +1,22 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { LogRow, Ref } from "../../../bindings/quickcommit/internal/git/models";
 import { formatDate } from "../../format";
+import { usePersistentState } from "../../util";
 import { GraphCell, type GraphHit, graphWidth } from "./Graph";
 import { ROW_HEIGHT } from "./model";
 import type { LogData } from "./useLogData";
 
 const OVERSCAN = 10;
 const MAX_LANES = 24;
+// Row layout (log.css .lg-row): columns are GAP apart, the last ends PAD_RIGHT from the edge.
+const GAP = 10;
+const PAD_RIGHT = 10;
+const MIN_COLUMN = 40;
+const MIN_SUBJECT = 120;
+
+type ColumnId = "author" | "date" | "hash";
+const COLUMNS: ColumnId[] = ["author", "date", "hash"];
+const DEFAULT_WIDTHS: Record<ColumnId, number> = { author: 150, date: 140, hash: 72 };
 
 export interface LogTableHandle {
   scrollToRow(i: number): void;
@@ -42,6 +52,10 @@ export const LogTable = forwardRef<LogTableHandle, Props>(function LogTable(
   const ref = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [height, setHeight] = useState(300);
+  const [width, setWidth] = useState(800);
+  const [savedWidths, setWidths] = usePersistentState<Record<ColumnId, number>>("qc.log.columnWidths", DEFAULT_WIDTHS);
+  const widths = { ...DEFAULT_WIDTHS, ...savedWidths };
+  const [dragging, setDragging] = useState<ColumnId | null>(null);
   const total = data.query?.total ?? 0;
   const email = (data.query?.userEmail ?? "").toLowerCase();
   const head = data.query?.headHash ?? "";
@@ -49,9 +63,13 @@ export const LogTable = forwardRef<LogTableHandle, Props>(function LogTable(
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setHeight(el.clientHeight));
+    const measure = () => {
+      setHeight(el.clientHeight);
+      setWidth(el.clientWidth);
+    };
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
-    setHeight(el.clientHeight);
+    measure();
     return () => ro.disconnect();
   }, []);
 
@@ -143,69 +161,119 @@ export const LogTable = forwardRef<LogTableHandle, Props>(function LogTable(
   }
   const gw = graphWidth(Math.min(lanes, MAX_LANES));
 
+  // Column boundaries: like the IntelliJ Log, drag the edge between two
+  // columns anywhere in the table. The subject takes the remaining space.
+  const fixed = COLUMNS.reduce((sum, c) => sum + widths[c] + GAP, 0);
+  const boundaries: { id: ColumnId; x: number }[] = [];
+  {
+    let right = width - PAD_RIGHT;
+    for (const id of [...COLUMNS].reverse()) {
+      right -= widths[id];
+      boundaries.unshift({ id, x: right - GAP / 2 });
+      right -= GAP;
+    }
+  }
+  const startResize = (id: ColumnId, e: React.MouseEvent) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const startX = e.clientX;
+    const start = widths[id];
+    // The subject keeps at least MIN_SUBJECT.
+    const maxW = Math.max(MIN_COLUMN, width - PAD_RIGHT - gw - GAP - MIN_SUBJECT - (fixed - widths[id] - GAP) - GAP);
+    const move = (ev: MouseEvent) => {
+      const w = Math.round(Math.max(MIN_COLUMN, Math.min(maxW, start - (ev.clientX - startX))));
+      setWidths({ ...widths, [id]: w });
+    };
+    const up = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      document.body.classList.remove("resizing");
+      setDragging(null);
+    };
+    document.body.classList.add("resizing");
+    setDragging(id);
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  };
+  const columns = `${gw}px minmax(0, 1fr) ${COLUMNS.map((c) => `${widths[c]}px`).join(" ")}`;
+
   return (
-    <div
-      ref={ref}
-      className={`lg-table ${hover?.clickable ? "graph-hot" : ""}`}
-      tabIndex={0}
-      role="grid"
-      aria-rowcount={total}
-      onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
-      onKeyDown={onKeyDown}
-    >
-      <div style={{ height: total * ROW_HEIGHT, position: "relative" }}>
-        {visible.map(({ i, row }) => {
-          const c = row?.commit;
-          const isSel = !!c && selected.has(c.hash);
-          return (
-            <div
-              key={i}
-              role="row"
-              aria-selected={isSel}
-              className={`lg-row ${isSel ? "selected" : ""} ${i === focusIndex ? "focused" : ""} ${row?.onHead ? "on-head" : ""}`}
-              style={{ top: i * ROW_HEIGHT, height: ROW_HEIGHT, gridTemplateColumns: `${gw}px minmax(0, 1fr) 150px 140px 72px` }}
-              onMouseDown={(e) => e.button === 0 && onRowMouseDown(i, row, e)}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                if (row) onRowContextMenu(i, row, e);
-              }}
-              onDoubleClick={() => row && onRowDoubleClick(i, row)}
-            >
-              {row && c ? (
-                <>
-                  <span className="lg-graph-cell">
-                    <GraphCell
-                      row={row.graph}
-                      index={i}
-                      width={gw}
-                      head={c.hash === head}
-                      highlight={hover?.rows ?? null}
-                      onEnter={onGraphEnter}
-                      onLeave={onGraphLeave}
-                      onHitClick={onHitClick}
-                    />
-                  </span>
-                  <span className="lg-subject">
-                    {(c.refs ?? []).map((r) => (
-                      <RefLabel key={`${r.kind}:${r.name}`} refInfo={r} />
-                    ))}
-                    <span className="lg-subject-text" title={c.subject}>
-                      {c.subject}
+    <div className="lg-table-wrap">
+      <div
+        ref={ref}
+        className={`lg-table ${hover?.clickable ? "graph-hot" : ""}`}
+        tabIndex={0}
+        role="grid"
+        aria-rowcount={total}
+        onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
+        onKeyDown={onKeyDown}
+      >
+        <div style={{ height: total * ROW_HEIGHT, position: "relative" }}>
+          {visible.map(({ i, row }) => {
+            const c = row?.commit;
+            const isSel = !!c && selected.has(c.hash);
+            return (
+              <div
+                key={i}
+                role="row"
+                aria-selected={isSel}
+                className={`lg-row ${isSel ? "selected" : ""} ${i === focusIndex ? "focused" : ""} ${row?.onHead ? "on-head" : ""}`}
+                style={{ top: i * ROW_HEIGHT, height: ROW_HEIGHT, gridTemplateColumns: columns }}
+                onMouseDown={(e) => e.button === 0 && onRowMouseDown(i, row, e)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  if (row) onRowContextMenu(i, row, e);
+                }}
+                onDoubleClick={() => row && onRowDoubleClick(i, row)}
+              >
+                {row && c ? (
+                  <>
+                    <span className="lg-graph-cell">
+                      <GraphCell
+                        row={row.graph}
+                        index={i}
+                        width={gw}
+                        head={c.hash === head}
+                        highlight={hover?.rows ?? null}
+                        onEnter={onGraphEnter}
+                        onLeave={onGraphLeave}
+                        onHitClick={onHitClick}
+                      />
                     </span>
-                  </span>
-                  <span className={`lg-author ${email && c.email.toLowerCase() === email ? "mine" : ""}`} title={`${c.author} <${c.email}>`}>
-                    {c.author}
-                  </span>
-                  <span className="lg-date">{formatDate(c.time)}</span>
-                  <span className="lg-hash">{c.hash.slice(0, 8)}</span>
-                </>
-              ) : (
-                <span className="lg-placeholder" />
-              )}
-            </div>
-          );
-        })}
+                    <span className="lg-subject">
+                      {(c.refs ?? []).map((r) => (
+                        <RefLabel key={`${r.kind}:${r.name}`} refInfo={r} />
+                      ))}
+                      <span className="lg-subject-text" title={c.subject}>
+                        {c.subject}
+                      </span>
+                    </span>
+                    <span className={`lg-author ${email && c.email.toLowerCase() === email ? "mine" : ""}`} title={`${c.author} <${c.email}>`}>
+                      {c.author}
+                    </span>
+                    <span className="lg-date">{formatDate(c.time)}</span>
+                    <span className="lg-hash">{c.hash.slice(0, 8)}</span>
+                  </>
+                ) : (
+                  <span className="lg-placeholder" />
+                )}
+              </div>
+            );
+          })}
+        </div>
       </div>
+      {total > 0 &&
+        boundaries.map((b) => (
+          <div
+            key={b.id}
+            className={`lg-col-resizer ${dragging === b.id ? "active" : ""}`}
+            style={{ left: b.x - 3 }}
+            onMouseDown={(e) => startResize(b.id, e)}
+            onDoubleClick={() => setWidths({ ...widths, [b.id]: DEFAULT_WIDTHS[b.id] })}
+            title="Drag to resize; double-click to reset"
+          />
+        ))}
     </div>
   );
 });
