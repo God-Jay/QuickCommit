@@ -1,0 +1,210 @@
+import { useRef } from "react";
+import { CollapseAll, Close, Refresh } from "../../icons";
+import { hotkeyLabel } from "../../hotkeys";
+import { showContextMenu } from "../../ui/ContextMenu";
+import { usePersistentState } from "../../util";
+import { showHistory } from "../history/store";
+import { copyText, joinPath, reveal, revealLabel, revLabel } from "./dialogs";
+import { FileTree } from "./FileTree";
+import { FileViewer } from "./FileViewer";
+import { LocateIcon, SearchIcon } from "./icons";
+import { openFindInFiles } from "./FindInFiles";
+import { openGoToFile } from "./QuickOpen";
+import { closeViewerTabs, filesStore, parentDirs, setAnnotate, useFileList, type ViewerTab } from "./store";
+import "./actions";
+import "./files.css";
+
+interface Props {
+  root: string;
+  rootName: string;
+  /** Visible in the active project tab. */
+  active: boolean;
+  dark: boolean;
+}
+
+/** The Project tool window: the file tree and a read-only editor area with tabs. */
+export function ProjectTool({ root, rootName, active, dark }: Props) {
+  const store = filesStore(root);
+  const state = store.use();
+  const { list, error, reload } = useFileList(root);
+  const [treeWidth, setTreeWidth] = usePersistentState("qc.hf.treeWidth", 300);
+  const activeTab = state.tabs.find((t) => t.key === state.active) ?? null;
+
+  const startResize = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = treeWidth;
+    const move = (ev: MouseEvent) => setTreeWidth(Math.max(160, Math.min(window.innerWidth - 300, startW + ev.clientX - startX)));
+    const up = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      document.body.classList.remove("resizing");
+    };
+    document.body.classList.add("resizing");
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  };
+
+  const selectOpened = () => {
+    if (!activeTab || activeTab.rev) return;
+    store.set((s) => {
+      const expanded = new Set(s.expanded);
+      for (const d of parentDirs(activeTab.path)) expanded.add(d);
+      return { ...s, expanded, treeSelected: activeTab.path, treeRevealNonce: s.treeRevealNonce + 1 };
+    });
+  };
+
+  return (
+    <div className="hf-project">
+      <div className="hf-tree-pane" style={{ width: treeWidth }}>
+        <div className="toolbar">
+          <span className="tool-title">Project</span>
+          <span className="spacer" />
+          <button className="icon-btn" title={`Go to File (${hotkeyLabel("mod+shift+o")})`} onClick={() => openGoToFile(root)}>
+            <SearchIcon />
+          </button>
+          <button className="icon-btn" title="Select Opened File" disabled={!activeTab || !!activeTab.rev} onClick={selectOpened}>
+            <LocateIcon />
+          </button>
+          <button className="icon-btn" title="Collapse All" onClick={() => store.set((s) => ({ ...s, expanded: new Set([""]) }))}>
+            <CollapseAll />
+          </button>
+          <button className="icon-btn" title="Refresh" onClick={reload}>
+            <Refresh />
+          </button>
+        </div>
+        {error ? (
+          <div className="empty error-text hf-empty">{error}</div>
+        ) : !list ? (
+          <div className="empty hf-empty muted">Loading…</div>
+        ) : (
+          <FileTree root={root} rootName={rootName} list={list} selected={state.treeSelected} expanded={state.expanded} revealNonce={state.treeRevealNonce} />
+        )}
+      </div>
+      <div className="splitter" onMouseDown={startResize} />
+      <div className="hf-editor-area">
+        {state.tabs.length === 0 ? (
+          <div className="hf-editor-empty muted">
+            <div>No file is open</div>
+            <div className="small">
+              Double-click a file in the tree · Go to File {hotkeyLabel("mod+shift+o")} · Recent Files {hotkeyLabel("mod+e")} · Find in Files{" "}
+              <button className="link" onClick={() => openFindInFiles(root)}>
+                {hotkeyLabel("mod+shift+f")}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <EditorTabs root={root} tabs={state.tabs} active={state.active} />
+            {activeTab && <Breadcrumb root={root} rootName={rootName} tab={activeTab} />}
+            {activeTab && (
+              <FileViewer
+                key={activeTab.key}
+                root={root}
+                tab={activeTab}
+                dark={dark}
+                active={active}
+                reveal={state.reveal && state.reveal.key === activeTab.key ? state.reveal : null}
+              />
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function tabTitle(t: ViewerTab) {
+  const name = t.path.slice(t.path.lastIndexOf("/") + 1);
+  return t.rev ? `${name} @ ${revLabel(t.rev)}` : name;
+}
+
+function EditorTabs({ root, tabs, active }: { root: string; tabs: ViewerTab[]; active: string | null }) {
+  const store = filesStore(root);
+  const strip = useRef<HTMLDivElement>(null);
+  const menu = (e: React.MouseEvent, t: ViewerTab) =>
+    showContextMenu(e, [
+      { label: "Close", onClick: () => closeViewerTabs(root, [t.key]) },
+      { label: "Close Other Tabs", disabled: tabs.length < 2, onClick: () => closeViewerTabs(root, tabs.filter((x) => x.key !== t.key).map((x) => x.key)) },
+      { label: "Close All Tabs", onClick: () => closeViewerTabs(root, tabs.map((x) => x.key)) },
+      { separator: true },
+      { label: t.annotate ? "Close Annotations" : "Annotate", onClick: () => setAnnotate(root, t.key, !t.annotate) },
+      { label: "Show History", onClick: () => showHistory(root, t.path) },
+      { separator: true },
+      { label: "Copy Path", onClick: () => copyText(joinPath(root, t.path), "Path copied") },
+      { label: "Copy Relative Path", onClick: () => copyText(t.path, "Path copied") },
+      !t.rev && { label: revealLabel, onClick: () => reveal(root, t.path) },
+    ]);
+  return (
+    <div
+      className="hf-tabs"
+      ref={strip}
+      role="tablist"
+      onWheel={(e) => {
+        if (strip.current && Math.abs(e.deltaY) > Math.abs(e.deltaX)) strip.current.scrollLeft += e.deltaY;
+      }}
+    >
+      {tabs.map((t) => (
+        <div
+          key={t.key}
+          role="tab"
+          aria-selected={t.key === active}
+          className={`hf-tab ${t.key === active ? "active" : ""}`}
+          title={t.rev ? `${t.path} at ${t.rev}` : t.path}
+          onMouseDown={(e) => {
+            if (e.button === 1) {
+              e.preventDefault();
+              closeViewerTabs(root, [t.key]);
+            } else if (e.button === 0) store.set((s) => ({ ...s, active: t.key }));
+          }}
+          onContextMenu={(e) => menu(e, t)}
+        >
+          <span className="hf-tab-name">{tabTitle(t)}</span>
+          {t.annotate && <span className="hf-tab-badge" title="Annotated">A</span>}
+          <button
+            className="hf-tab-close"
+            aria-label="Close"
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={() => closeViewerTabs(root, [t.key])}
+          >
+            <Close size={9} />
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Breadcrumb({ root, rootName, tab }: { root: string; rootName: string; tab: ViewerTab }) {
+  const store = filesStore(root);
+  const parts = tab.path.split("/");
+  const select = (path: string) =>
+    store.set((s) => {
+      const expanded = new Set(s.expanded);
+      for (const d of parentDirs(path)) expanded.add(d);
+      return { ...s, expanded, treeSelected: path, treeRevealNonce: s.treeRevealNonce + 1 };
+    });
+  return (
+    <div className="hf-breadcrumb small">
+      <button className="hf-crumb" onClick={() => select("")}>
+        {rootName}
+      </button>
+      {parts.map((p, i) => {
+        const path = parts.slice(0, i + 1).join("/");
+        return (
+          <span key={path} className="hf-crumb-item">
+            <span className="hf-crumb-sep">›</span>
+            <button className={`hf-crumb ${i === parts.length - 1 ? "last" : ""}`} onClick={() => select(path)}>
+              {p}
+            </button>
+          </span>
+        );
+      })}
+      {tab.rev && <span className="hf-rev-badge">{revLabel(tab.rev)}</span>}
+      <span className="spacer" />
+      <button className="link small" onClick={() => setAnnotate(root, tab.key, !tab.annotate)}>
+        {tab.annotate ? "Close Annotations" : "Annotate"}
+      </button>
+    </div>
+  );
+}
