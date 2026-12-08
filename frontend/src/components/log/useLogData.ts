@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LogService } from "../../../bindings/quickcommit";
-import type { LogFilter, LogQueryResult, LogRow } from "../../../bindings/quickcommit/internal/git/models";
+import type { GraphClickResult, GraphTarget, LogFilter, LogQueryResult, LogRow } from "../../../bindings/quickcommit/internal/git/models";
 import { errorMessage } from "../../util";
 import { PAGE_SIZE } from "./model";
 
@@ -17,6 +17,12 @@ export interface LogData {
   ensure(from: number, to: number): void;
   /** Re-run the query (cheap when nothing changed: the backend keeps it). */
   refresh(): Promise<LogQueryResult | null>;
+  /** Rows to highlight while the mouse is over a graph node or edge; empty when a click does nothing. */
+  graphHover(target: GraphTarget): Promise<number[]>;
+  /** Collapse or expand the branch fragment of a graph element. Apply the result with apply(). */
+  graphClick(clicked: number, target: GraphTarget): Promise<GraphClickResult | null>;
+  /** Switch to a new result of the same query (after collapsing), dropping the loaded rows. */
+  apply(res: LogQueryResult): void;
 }
 
 /**
@@ -95,6 +101,55 @@ export function useLogData(root: string, filter: LogFilter, enabled: boolean): L
     [root, refresh],
   );
 
+  const onActionError = useCallback(
+    (err: unknown) => {
+      const msg = errorMessage(err);
+      if (msg.includes("log query expired")) refresh();
+      else setError(msg);
+    },
+    [refresh],
+  );
+
+  const graphHover = useCallback(
+    async (target: GraphTarget): Promise<number[]> => {
+      const q = queryRef.current;
+      if (!q) return [];
+      try {
+        return (await LogService.GraphHover(root, q.id, target)) ?? [];
+      } catch {
+        return []; // a refresh is on its way
+      }
+    },
+    [root],
+  );
+
+  const graphClick = useCallback(
+    async (clicked: number, target: GraphTarget): Promise<GraphClickResult | null> => {
+      const q = queryRef.current;
+      if (!q) return null;
+      try {
+        return await LogService.GraphClick(root, q.id, clicked, target);
+      } catch (err) {
+        onActionError(err);
+        return null;
+      }
+    },
+    [root, onActionError],
+  );
+
+  const apply = useCallback((res: LogQueryResult) => {
+    if (queryRef.current?.id === res.id) return;
+    runSeq.current++; // a refresh in flight would bring back the old result
+    setLoading(false);
+    pages.current = new Map();
+    stale.current = new Map(); // rows moved: don't show old ones in the meantime
+    inflight.current = new Set();
+    byHash.current = new Map();
+    queryRef.current = res;
+    setQuery(res);
+    setVersion((v) => v + 1);
+  }, []);
+
   const ensure = useCallback(
     (from: number, to: number) => {
       const q = queryRef.current;
@@ -118,8 +173,11 @@ export function useLogData(root: string, filter: LogFilter, enabled: boolean): L
       find: (hash: string) => byHash.current.get(hash),
       ensure,
       refresh,
+      graphHover,
+      graphClick,
+      apply,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [query, error, loading, version, ensure, refresh],
+    [query, error, loading, version, ensure, refresh, graphHover, graphClick, apply],
   );
 }

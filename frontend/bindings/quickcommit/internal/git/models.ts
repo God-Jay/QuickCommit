@@ -741,24 +741,64 @@ export interface FindResult {
 }
 
 /**
- * GraphEdge is one line segment drawn in a row.
+ * GraphClickResult is the outcome of clicking a graph element.
+ */
+export interface GraphClickResult {
+    "changed": boolean;
+    "query": LogQueryResult;
+
+    /**
+     * Select is the commit to select instead of the clicked row's when
+     * collapsing hid it: the fragment's upper end.
+     */
+    "select": string;
+}
+
+/**
+ * GraphEdge is the half of a line drawn in one row: from an element of this
+ * row (Pos) toward the row above or below (To). Arrow edges are a short stub
+ * ending in an arrowhead, where a long edge is cut.
  */
 export interface GraphEdge {
     /**
-     * EdgePass, EdgeIn or EdgeOut
+     * column in this row
      */
-    "kind": number;
+    "pos": number;
 
     /**
-     * lane at the top (EdgePass, EdgeIn) or the node's lane (EdgeOut)
-     */
-    "from": number;
-
-    /**
-     * lane at the bottom (EdgePass, EdgeOut) or the node's lane (EdgeIn)
+     * column in the row above (Up) or below; Pos for an arrow
      */
     "to": number;
+
+    /**
+     * toward the row above
+     */
+    "up": boolean;
+
+    /**
+     * a cut long edge: a stub with an arrowhead
+     */
+    "arrow": boolean;
+
+    /**
+     * a collapsed fragment
+     */
+    "dotted": boolean;
+
+    /**
+     * colour id
+     */
     "color": number;
+
+    /**
+     * row of the edge's upper end
+     */
+    "upRow": number;
+
+    /**
+     * row of the edge's lower end
+     */
+    "downRow": number;
 }
 
 /**
@@ -768,18 +808,39 @@ export interface GraphRow {
     /**
      * column of the commit's node
      */
-    "lane": number;
+    "pos": number;
 
     /**
-     * colour index of the node (the lane's colour)
+     * colour id of the node; 0 is the text colour
      */
     "color": number;
 
     /**
-     * number of lanes used in this row
+     * columns used by the row
      */
     "width": number;
     "edges": GraphEdge[] | null;
+}
+
+/**
+ * GraphTarget is the graph element under the mouse: a node (Down < 0) or an
+ * edge between two rows.
+ */
+export interface GraphTarget {
+    /**
+     * the node's row, or the edge's upper row
+     */
+    "up": number;
+
+    /**
+     * the edge's lower row; -1 for a node
+     */
+    "down": number;
+
+    /**
+     * the edge is a collapsed fragment
+     */
+    "dotted": boolean;
 }
 
 /**
@@ -970,12 +1031,12 @@ export interface LogFilter {
  */
 export interface LogQueryResult {
     /**
-     * pass to LogPage; changes when the result changes
+     * pass to LogPage; changes when the result changes (also on collapsing)
      */
     "id": string;
 
     /**
-     * rows
+     * visible rows
      */
     "total": number;
 

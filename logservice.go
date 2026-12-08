@@ -37,7 +37,7 @@ func (s *LogService) cache(root string) *git.LogCache {
 }
 
 // ErrQueryExpired tells the frontend to run its query again.
-var ErrQueryExpired = errors.New("log query expired")
+var ErrQueryExpired = git.ErrLogQueryExpired
 
 // Query computes (or reuses) the rows matching a filter. Read them with Page.
 func (s *LogService) Query(ctx context.Context, root string, filter git.LogFilter) (*git.LogQueryResult, error) {
@@ -49,7 +49,7 @@ func (s *LogService) Query(ctx context.Context, root string, filter git.LogFilte
 	if err != nil {
 		return nil, err
 	}
-	res := q.Result
+	res := q.Info()
 	return &res, nil
 }
 
@@ -67,6 +67,36 @@ func (s *LogService) Page(ctx context.Context, root, id string, offset, limit in
 		limit = 500
 	}
 	return q.Page(ctx, r, offset, limit)
+}
+
+// GraphHover lists the rows to highlight while the mouse is over a graph
+// element (a node, or an edge from row up to row down); empty when clicking
+// it would do nothing.
+func (s *LogService) GraphHover(ctx context.Context, root, id string, target git.GraphTarget) ([]int, error) {
+	r, err := s.core.Repo(ctx, root)
+	if err != nil {
+		return nil, err
+	}
+	q := s.cache(r.Root).Get(id)
+	if q == nil {
+		return nil, ErrQueryExpired
+	}
+	return q.GraphHover(id, target)
+}
+
+// GraphClick collapses the linear branch fragment around a graph element
+// into a dotted edge, or expands a dotted edge. clicked is the row clicked in.
+func (s *LogService) GraphClick(ctx context.Context, root, id string, clicked int, target git.GraphTarget) (*git.GraphClickResult, error) {
+	r, err := s.core.Repo(ctx, root)
+	if err != nil {
+		return nil, err
+	}
+	c := s.cache(r.Root)
+	q := c.Get(id)
+	if q == nil {
+		return nil, ErrQueryExpired
+	}
+	return c.GraphClick(q, id, clicked, target)
 }
 
 // IndexOf returns the row of a commit (full or abbreviated hash) in a query, or -1.

@@ -1,7 +1,7 @@
-import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { LogRow, Ref } from "../../../bindings/quickcommit/internal/git/models";
 import { formatDate } from "../../format";
-import { GraphCell, graphWidth } from "./Graph";
+import { GraphCell, type GraphHit, graphWidth } from "./Graph";
 import { ROW_HEIGHT } from "./model";
 import type { LogData } from "./useLogData";
 
@@ -22,11 +22,21 @@ interface Props {
   onRowContextMenu: (index: number, row: LogRow, e: React.MouseEvent) => void;
   onRowDoubleClick: (index: number, row: LogRow) => void;
   onKeyDown: (e: React.KeyboardEvent) => void;
+  /** An arrow of a cut edge was clicked: go to the row at its other end. */
+  onJump: (index: number) => void;
+  /** Collapsing hid the clicked commit: select this one instead. */
+  onSelectHash: (hash: string) => void;
+}
+
+interface Hover {
+  key: string;
+  rows: Set<number> | null;
+  clickable: boolean;
 }
 
 /** The virtualized commit table: graph, subject with ref labels, author, date, hash. */
 export const LogTable = forwardRef<LogTableHandle, Props>(function LogTable(
-  { data, selected, focusIndex, onRowMouseDown, onRowContextMenu, onRowDoubleClick, onKeyDown },
+  { data, selected, focusIndex, onRowMouseDown, onRowContextMenu, onRowDoubleClick, onKeyDown, onJump, onSelectHash },
   handle,
 ) {
   const ref = useRef<HTMLDivElement>(null);
@@ -64,6 +74,58 @@ export const LogTable = forwardRef<LogTableHandle, Props>(function LogTable(
     },
   }));
 
+  // Graph hover: like the IntelliJ Log, the branch fragment under the mouse
+  // is highlighted and a click collapses it (or expands a dotted edge).
+  const [hover, setHover] = useState<Hover | null>(null);
+  const hoverKey = useRef<string | null>(null);
+  const leaveTimer = useRef<number | undefined>(undefined);
+  const qid = data.query?.id;
+  useEffect(() => {
+    hoverKey.current = null;
+    setHover(null);
+  }, [qid]);
+  useEffect(() => () => window.clearTimeout(leaveTimer.current), []);
+  const { graphHover, graphClick, apply } = data;
+  const callbacks = useRef({ onJump, onSelectHash });
+  callbacks.current = { onJump, onSelectHash };
+  const onGraphEnter = useCallback(
+    (hit: GraphHit) => {
+      window.clearTimeout(leaveTimer.current);
+      if (hoverKey.current === hit.key) return;
+      hoverKey.current = hit.key;
+      if (!hit.target) {
+        setHover({ key: hit.key, rows: null, clickable: true });
+        return;
+      }
+      setHover(null);
+      graphHover(hit.target).then((rows) => {
+        if (hoverKey.current !== hit.key) return;
+        setHover({ key: hit.key, rows: rows.length ? new Set(rows) : null, clickable: rows.length > 0 });
+      });
+    },
+    [graphHover],
+  );
+  const onGraphLeave = useCallback(() => {
+    window.clearTimeout(leaveTimer.current);
+    // Moving between the halves of one line leaves one cell and enters the next.
+    leaveTimer.current = window.setTimeout(() => {
+      hoverKey.current = null;
+      setHover(null);
+    }, 40);
+  }, []);
+  const onHitClick = useCallback(
+    async (hit: GraphHit, index: number, e: React.MouseEvent) => {
+      if (e.detail > 1) return; // a double click opens the details
+      if (hit.jump !== undefined) return callbacks.current.onJump(hit.jump);
+      if (!hit.target) return;
+      const res = await graphClick(index, hit.target);
+      if (!res?.changed) return;
+      if (res.select) callbacks.current.onSelectHash(res.select);
+      apply(res.query);
+    },
+    [graphClick, apply],
+  );
+
   const first = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN);
   const last = Math.min(total - 1, Math.ceil((scrollTop + height) / ROW_HEIGHT) + OVERSCAN);
   const { ensure } = data;
@@ -84,7 +146,7 @@ export const LogTable = forwardRef<LogTableHandle, Props>(function LogTable(
   return (
     <div
       ref={ref}
-      className="lg-table"
+      className={`lg-table ${hover?.clickable ? "graph-hot" : ""}`}
       tabIndex={0}
       role="grid"
       aria-rowcount={total}
@@ -112,7 +174,16 @@ export const LogTable = forwardRef<LogTableHandle, Props>(function LogTable(
               {row && c ? (
                 <>
                   <span className="lg-graph-cell">
-                    <GraphCell row={row.graph} width={gw} head={c.hash === head} merge={(c.parents?.length ?? 0) > 1} />
+                    <GraphCell
+                      row={row.graph}
+                      index={i}
+                      width={gw}
+                      head={c.hash === head}
+                      highlight={hover?.rows ?? null}
+                      onEnter={onGraphEnter}
+                      onLeave={onGraphLeave}
+                      onHitClick={onHitClick}
+                    />
                   </span>
                   <span className="lg-subject">
                     {(c.refs ?? []).map((r) => (

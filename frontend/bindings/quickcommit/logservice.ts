@@ -91,6 +91,23 @@ export function Favorites(root: string): $CancellablePromise<string[] | null> {
 }
 
 /**
+ * GraphClick collapses the linear branch fragment around a graph element
+ * into a dotted edge, or expands a dotted edge. clicked is the row clicked in.
+ */
+export function GraphClick(root: string, id: string, clicked: number, target: git$0.GraphTarget): $CancellablePromise<git$0.GraphClickResult | null> {
+    return $Call.ByID(993531543, root, id, clicked, target);
+}
+
+/**
+ * GraphHover lists the rows to highlight while the mouse is over a graph
+ * element (a node, or an edge from row up to row down); empty when clicking
+ * it would do nothing.
+ */
+export function GraphHover(root: string, id: string, target: git$0.GraphTarget): $CancellablePromise<number[] | null> {
+    return $Call.ByID(3487053957, root, id, target);
+}
+
+/**
  * IndexOf returns the row of a commit (full or abbreviated hash) in a query, or -1.
  */
 export function IndexOf(root: string, id: string, hash: string): $CancellablePromise<number> {

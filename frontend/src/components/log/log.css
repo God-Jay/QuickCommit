@@ -1,32 +1,23 @@
 /* ---- Git tool window: Log ---- */
 
 :root {
-  /* Graph lane colours (light). */
-  --lg-0: #3b7ddd;
-  --lg-1: #d9822b;
-  --lg-2: #2f9e6e;
-  --lg-3: #b04fc0;
-  --lg-4: #c94a4a;
-  --lg-5: #1d9bb5;
-  --lg-6: #8a7a1e;
-  --lg-7: #6a6fd6;
+  /* Graph colours: IntelliJ's hues with this saturation and brightness, as
+     HWB whiteness/blackness (HSV s 0.57, v 0.69). */
+  --lg-w: 30%;
+  --lg-b: 31%;
+  --lg-default: var(--text); /* heads without a branch */
+  --lg-mark: #000000; /* outline of the hovered fragment */
   --lg-current-row: rgba(53, 116, 240, 0.045);
 }
-
 @media (prefers-color-scheme: dark) {
   :root {
-    --lg-0: #5a9bf0;
-    --lg-1: #e59a4e;
-    --lg-2: #4cbf8a;
-    --lg-3: #c77ad4;
-    --lg-4: #e06c6c;
-    --lg-5: #3cb8cf;
-    --lg-6: #bfae45;
-    --lg-7: #8f94ec;
+    /* HSV s 0.45, v 0.75 */
+    --lg-w: 41%;
+    --lg-b: 25%;
+    --lg-mark: #ffffff;
     --lg-current-row: rgba(90, 155, 240, 0.06);
   }
 }
-
 .lg-view {
   overflow: hidden;
 }
@@ -239,6 +230,7 @@
 
 .lg-graph-cell { display: flex; height: 100%; }
 .lg-graph { display: block; flex: none; }
+.lg-table.graph-hot .lg-hit { cursor: pointer; }
 
 .lg-subject {
   display: flex;

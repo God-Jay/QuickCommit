@@ -304,6 +304,15 @@ export function LogTab({ root, filter, onFilterChange, onOpenTab, visible, activ
               onRowContextMenu={openMenu}
               onRowDoubleClick={() => setShowDetails(true)}
               onKeyDown={onKeyDown}
+              onJump={(i) => {
+                data.ensure(i, i);
+                selectIndex(i);
+                table.current?.scrollToRow(i);
+              }}
+              onSelectHash={(hash) => {
+                focusHash.current = hash;
+                setSelected([hash]);
+              }}
             />
           )}
         </div>

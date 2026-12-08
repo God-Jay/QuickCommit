@@ -56,37 +56,119 @@ func rowSubjects(rows []LogRow) []string {
 
 // ---- graph ----------------------------------------------------------------
 
-func TestGraphLinearAndMerge(t *testing.T) {
-	// Rows (topo order):   0 merge(1,2)  1 a(3)  2 b(3)  3 base
-	g := newGraph([][]int32{{1, 2}, {3}, {3}, {}})
-	rows := g.rows(0, 4)
-	if rows[0].Lane != 0 || rows[1].Lane != 0 || rows[2].Lane != 1 || rows[3].Lane != 0 {
-		t.Fatalf("lanes: %+v", rows)
-	}
-	// The merge sends one line down to each parent.
-	outs := 0
-	for _, e := range rows[0].Edges {
-		if e.Kind == EdgeOut {
-			outs++
+func testView(parents [][]int32, refs map[int32]graphRef) *graphView {
+	return newGraphView(newPermGraph(parents, refs), nil, nil)
+}
+
+// edgeTo finds the half-line of row r from column pos toward the row above or below.
+func edgeTo(row GraphRow, pos int, up bool) *GraphEdge {
+	for i, e := range row.Edges {
+		if e.Pos == pos && e.Up == up && !e.Arrow {
+			return &row.Edges[i]
 		}
 	}
-	if outs != 2 {
-		t.Fatalf("merge edges: %+v", rows[0].Edges)
+	return nil
+}
+
+func TestGraphLayoutLikeIntelliJ(t *testing.T) {
+	// Rows (topo order):   0 merge(1,2)  1 a(3)  2 b(3)  3 base
+	v := testView([][]int32{{1, 2}, {3}, {3}, {}}, nil)
+	rows := v.graphRows(0, 4)
+	if rows[0].Pos != 0 || rows[1].Pos != 0 || rows[2].Pos != 1 || rows[3].Pos != 0 {
+		t.Fatalf("columns: %+v", rows)
 	}
-	// Row 2 (b) sits right of a's line and joins it on the way to the base.
-	if !slices.Contains(rows[2].Edges, GraphEdge{Kind: EdgeOut, From: 1, To: 0, Color: rows[2].Color}) || rows[3].Width != 1 {
-		t.Fatalf("b row: %+v / base %+v", rows[2], rows[3])
+	// The merge's second line runs in column 1 past a, into b.
+	if e := edgeTo(rows[0], 0, false); e == nil || len(rows[0].Edges) != 2 {
+		t.Fatalf("merge: %+v", rows[0].Edges)
 	}
-	if rows[0].Color == rows[2].Color {
-		t.Fatalf("the merged branch should get its own colour: %+v", rows)
+	if e := edgeTo(rows[1], 1, true); e == nil || e.To != 0 || e.UpRow != 0 || e.DownRow != 2 {
+		t.Fatalf("a row: %+v", rows[1].Edges)
 	}
-	if g.maxWidth != 2 {
-		t.Fatalf("max width %d", g.maxWidth)
+	// b goes back diagonally to the base in column 0.
+	if e := edgeTo(rows[2], 1, false); e == nil || e.To != 0 || e.UpRow != 2 || e.DownRow != 3 {
+		t.Fatalf("b row: %+v", rows[2].Edges)
+	}
+	// The first-parent chain of a head without branches gets the text colour,
+	// the merged branch its layout index; edges take the branch's colour.
+	if rows[0].Color != 0 || rows[3].Color != 0 || rows[2].Color != 2 || edgeTo(rows[0], 0, false) == nil {
+		t.Fatalf("colours: %+v", rows)
+	}
+	for _, e := range rows[0].Edges {
+		if e.DownRow == 2 && e.Color != 2 {
+			t.Fatalf("merge edge colour: %+v", e)
+		}
+	}
+	if v.width != 2 || rows[1].Width != 2 {
+		t.Fatalf("width %d / %+v", v.width, rows[1])
+	}
+
+	// A head with a branch colours its chain by the branch name, as IntelliJ.
+	v = testView([][]int32{{1}, {}}, map[int32]graphRef{0: {name: "feat/m0-app-shell", rank: refRankLocal, branch: true}})
+	if got := v.graphRows(0, 2); got[0].Color != javaHash("feat/m0-app-shell") || got[1].Color != got[0].Color {
+		t.Fatalf("branch colour: %+v", got)
+	}
+	if javaHash("HEAD") != 2213344 {
+		t.Fatal("javaHash")
+	}
+}
+
+func TestGraphHeadOrder(t *testing.T) {
+	// main (row 2) is walked before the current branch (row 0) and keeps
+	// its own colour; the branch merged into it is a later fragment.
+	parents := [][]int32{{1}, {2}, {}}
+	refs := map[int32]graphRef{
+		0: {name: "feature", rank: refRankLocal, branch: true},
+		2: {name: "main", rank: refRankMain, branch: true},
+	}
+	p := newPermGraph(parents, refs)
+	if p.layout[2] != 1 || p.layout[0] != 2 || p.layout[1] != 2 {
+		t.Fatalf("layout %v", p.layout)
+	}
+	if p.color[2] != javaHash("main") || p.color[0] != javaHash("feature") || p.color[1] != javaHash("feature") {
+		t.Fatalf("colours %v", p.color)
+	}
+	if rank, name, ok := refRank("refs/remotes/origin/HEAD"); ok {
+		t.Fatalf("origin/HEAD ranked %d %s", rank, name)
+	}
+	if rank, name, _ := refRank("refs/remotes/origin/master"); rank != refRankRemoteMain || name != "origin/master" {
+		t.Fatal("remote main")
+	}
+}
+
+// checkConnected verifies that every half-line going down from a row meets
+// the matching half-line going up from the next one.
+func checkConnected(t *testing.T, rows []GraphRow) {
+	t.Helper()
+	type half struct{ from, to, up, down int }
+	for i := 0; i+1 < len(rows); i++ {
+		var downs, ups []half
+		for _, e := range rows[i].Edges {
+			if !e.Up && !e.Arrow {
+				downs = append(downs, half{e.Pos, e.To, e.UpRow, e.DownRow})
+			}
+		}
+		for _, e := range rows[i+1].Edges {
+			if e.Up && !e.Arrow {
+				ups = append(ups, half{e.To, e.Pos, e.UpRow, e.DownRow})
+			}
+		}
+		key := func(h []half) string {
+			s := make([]string, len(h))
+			for i, x := range h {
+				s[i] = fmt.Sprint(x)
+			}
+			slices.Sort(s)
+			return strings.Join(s, " ")
+		}
+		if key(downs) != key(ups) {
+			t.Fatalf("rows %d/%d don't connect:\n%v\n%v", i, i+1, downs, ups)
+		}
 	}
 }
 
 func TestGraphPagesMatchFullWalk(t *testing.T) {
-	// A long history with a side branch every 7 commits, merged 3 later.
+	// A long history with a side branch every 7 commits merged 3 later, and
+	// a long-lived one merged 40 rows later.
 	n := 2000
 	parents := make([][]int32, n)
 	for i := 0; i < n-1; i++ {
@@ -94,12 +176,15 @@ func TestGraphPagesMatchFullWalk(t *testing.T) {
 		if i%7 == 0 && i+4 < n {
 			parents[i] = append(parents[i], int32(i+4))
 		}
+		if i%100 == 50 && i+40 < n {
+			parents[i] = append(parents[i], int32(i+40))
+		}
 	}
-	g := newGraph(parents)
-	full := g.rows(0, n)
+	v := testView(parents, nil)
+	full := v.graphRows(0, n)
 	for _, from := range []int{0, 1, 255, 256, 257, 900, 1999} {
 		to := min(from+300, n)
-		page := g.rows(from, to)
+		page := v.graphRows(from, to)
 		for i := range page {
 			a, b := fmt.Sprint(page[i]), fmt.Sprint(full[from+i])
 			if a != b {
@@ -107,23 +192,95 @@ func TestGraphPagesMatchFullWalk(t *testing.T) {
 			}
 		}
 	}
-	// Every line that leaves a row at the bottom enters the next one at the top.
-	for i := 0; i+1 < n; i++ {
-		bottom := map[int]bool{}
-		for _, e := range full[i].Edges {
-			if e.Kind != EdgeIn {
-				bottom[e.To] = true
+	checkConnected(t, full)
+	widest := 0
+	for _, r := range full {
+		widest = max(widest, r.Width)
+	}
+	if widest > v.width {
+		t.Fatalf("width %d, widest row %d", v.width, widest)
+	}
+}
+
+func TestGraphLongEdgesGetArrows(t *testing.T) {
+	// 0 merges 50 (a side commit on 51); 1..49, 51.. is the first-parent line.
+	n := 60
+	parents := make([][]int32, n)
+	for i := 0; i < n-1; i++ {
+		parents[i] = []int32{int32(i + 1)}
+	}
+	parents[0] = append(parents[0], 50)
+	parents[49] = []int32{51}
+	v := testView(parents, nil)
+	rows := v.graphRows(0, n)
+	arrows := func(r int) (down, up int) {
+		for _, e := range rows[r].Edges {
+			if e.Arrow && e.Up {
+				up++
+			} else if e.Arrow {
+				down++
 			}
 		}
-		top := map[int]bool{}
-		for _, e := range full[i+1].Edges {
-			if e.Kind != EdgeOut {
-				top[e.From] = true
-			}
+		return
+	}
+	if d, _ := arrows(1); d != 1 || rows[1].Width != 2 {
+		t.Fatalf("row 1: %+v", rows[1])
+	}
+	for r := 2; r < 49; r++ {
+		if rows[r].Width != 1 {
+			t.Fatalf("row %d shows the long edge: %+v", r, rows[r])
 		}
-		if fmt.Sprint(bottom) != fmt.Sprint(top) {
-			t.Fatalf("rows %d/%d don't connect: %v vs %v", i, i+1, bottom, top)
-		}
+	}
+	if _, u := arrows(49); u != 1 {
+		t.Fatalf("row 49: %+v", rows[49])
+	}
+	checkConnected(t, rows)
+}
+
+func TestGraphCollapseAndExpand(t *testing.T) {
+	// 0 merge(6, 1); 1..5 a side branch; 6 base; 7 root.
+	parents := [][]int32{{6, 1}, {2}, {3}, {4}, {5}, {6}, {7}, {}}
+	v := testView(parents, nil)
+	// Hovering inside the branch highlights all of it, ends included.
+	if got := v.hover(GraphTarget{Up: 3, Down: -1}); !slices.Equal(got, []int{1, 2, 3, 4, 5}) {
+		t.Fatalf("hover %v", got)
+	}
+	// From the base, the short merged branch closes into one fragment with the merge.
+	if got := v.hover(GraphTarget{Up: 6, Down: -1}); !slices.Equal(got, []int{0, 1, 2, 3, 4, 5, 6, 7}) {
+		t.Fatalf("hover base %v", got)
+	}
+	// Two unmerged branches on a root: nothing to collapse.
+	if got := testView([][]int32{{2}, {2}, {}}, nil).hover(GraphTarget{Up: 0, Down: -1}); len(got) != 0 {
+		t.Fatalf("hover fork %v", got)
+	}
+	// An edge works like the nodes it joins.
+	if got := v.hover(GraphTarget{Up: 2, Down: 3}); !slices.Equal(got, []int{1, 2, 3, 4, 5}) {
+		t.Fatalf("hover edge %v", got)
+	}
+	if got := v.hover(GraphTarget{Up: 2, Down: 4}); len(got) != 0 {
+		t.Fatal("hover of a missing edge")
+	}
+	nv, up := v.click(GraphTarget{Up: 3, Down: -1})
+	if nv == nil || up != 1 || len(nv.rows) != 5 || !slices.Equal(nv.rows, []int32{0, 1, 5, 6, 7}) {
+		t.Fatalf("collapse: %+v up %d", nv, up)
+	}
+	rows := nv.graphRows(0, 5)
+	if e := edgeTo(rows[1], rows[1].Pos, false); e == nil || !e.Dotted || e.DownRow != 2 {
+		t.Fatalf("dotted edge: %+v", rows[1].Edges)
+	}
+	checkConnected(t, rows)
+	// Hovering the dotted edge (or a node at its end) shows its ends.
+	if got := nv.hover(GraphTarget{Up: 2, Down: -1}); !slices.Equal(got, []int{1, 2}) {
+		t.Fatalf("hover dotted %v", got)
+	}
+	ev, _ := nv.click(GraphTarget{Up: 1, Down: 2, Dotted: true})
+	if ev == nil || len(ev.rows) != 8 || len(ev.dotted) != 0 {
+		t.Fatalf("expand: %+v", ev)
+	}
+	// Branch heads stay visible: with a branch on row 3, the fragment stops there.
+	v = testView(parents, map[int32]graphRef{3: {name: "x", rank: refRankLocal, branch: true}})
+	if got := v.hover(GraphTarget{Up: 4, Down: -1}); !slices.Equal(got, []int{3, 4, 5}) {
+		t.Fatalf("hover with a branch %v", got)
 	}
 }
 
@@ -242,6 +399,59 @@ func TestLogCacheReusesUntilRefsChange(t *testing.T) {
 	}
 	if q5, _ := c.Query(ctx, r, LogFilter{Text: "two"}); q5.Result.Total != 1 || !q5.Result.Filtered {
 		t.Fatalf("filtered query from cache: %+v", q5.Result)
+	}
+}
+
+func TestLogQueryCollapseBranch(t *testing.T) {
+	r := newRepo(t)
+	lgCommit(t, r, "a.txt", "1\n", "base")
+	sh(t, r.Root, "git", "switch", "-q", "-c", "feature")
+	for i := 1; i <= 4; i++ {
+		lgCommit(t, r, "f.txt", fmt.Sprintf("%d\n", i), fmt.Sprintf("f%d", i))
+	}
+	sh(t, r.Root, "git", "switch", "-q", "main")
+	lgCommit(t, r, "a.txt", "2\n", "main work")
+	sh(t, r.Root, "git", "merge", "-q", "--no-ff", "-m", "Merge feature", "feature")
+	sh(t, r.Root, "git", "branch", "-D", "-q", "feature")
+
+	var c LogCache
+	q, err := c.Query(ctx, r, LogFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, _ := q.Page(ctx, r, 0, 100)
+	if got := rowSubjects(rows); !slices.Equal(got, []string{"Merge feature", "main work", "f4", "f3", "f2", "f1", "base"}) {
+		t.Fatalf("order %v", got)
+	}
+	id := q.Info().ID
+	if got, _ := q.GraphHover(id, GraphTarget{Up: 3, Down: -1}); !slices.Equal(got, []int{2, 3, 4, 5}) {
+		t.Fatalf("hover %v", got)
+	}
+	f3 := rows[3].Commit.Hash
+	res, err := c.GraphClick(q, id, 3, GraphTarget{Up: 3, Down: -1})
+	if err != nil || !res.Changed || res.Query.Total != 5 || res.Query.ID == id || res.Select != rows[2].Commit.Hash {
+		t.Fatalf("click %+v %v", res, err)
+	}
+	if c.Get(id) != nil || c.Get(res.Query.ID) != q || q.IndexOf(f3) != -1 || q.IndexOf(rows[1].Commit.Hash) != 1 {
+		t.Fatal("ids and rows after collapsing")
+	}
+	if _, err := q.GraphHover(id, GraphTarget{Up: 0, Down: -1}); err != ErrLogQueryExpired {
+		t.Fatal("old id still works")
+	}
+	rows2, _ := q.Page(ctx, r, 0, 100)
+	if got := rowSubjects(rows2); !slices.Equal(got, []string{"Merge feature", "main work", "f4", "f1", "base"}) {
+		t.Fatalf("collapsed %v", got)
+	}
+	// A new commit elsewhere: the next query keeps the fragment collapsed.
+	lgCommit(t, r, "a.txt", "3\n", "after")
+	q2, _ := c.Query(ctx, r, LogFilter{})
+	if q2 == q || q2.Info().Total != 6 {
+		t.Fatalf("restored: %+v", q2.Info())
+	}
+	// Clicking the dotted edge's end expands it.
+	res, err = c.GraphClick(q2, q2.Info().ID, 3, GraphTarget{Up: 3, Down: -1})
+	if err != nil || !res.Changed || res.Query.Total != 8 || res.Select != "" {
+		t.Fatalf("expand %+v %v", res, err)
 	}
 }
 
