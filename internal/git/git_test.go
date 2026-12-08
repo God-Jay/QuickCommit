@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -279,5 +280,105 @@ func TestFileDiff(t *testing.T) {
 	}
 	if _, err := r.FileDiff(ctx, Change{Path: "../outside", Status: StatusModified}); err == nil {
 		t.Fatal("path traversal accepted")
+	}
+}
+
+func TestSnapshotBranchAndLog(t *testing.T) {
+	upstream := newRepo(t)
+	write(t, upstream, "a.txt", "1\n")
+	sh(t, upstream.Root, "git", "add", ".")
+	sh(t, upstream.Root, "git", "commit", "-qm", "first")
+
+	clone := t.TempDir()
+	sh(t, clone, "git", "clone", "-q", upstream.Root, ".")
+	sh(t, clone, "git", "config", "user.name", "Test")
+	sh(t, clone, "git", "config", "user.email", "test@example.com")
+	r, err := Open(ctx, clone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, r, "b.txt", "local\n")
+	sh(t, clone, "git", "add", ".")
+	sh(t, clone, "git", "commit", "-qm", "local work")
+	write(t, upstream, "a.txt", "2\n")
+	sh(t, upstream.Root, "git", "commit", "-qam", "remote work")
+	sh(t, clone, "git", "fetch", "-q")
+	write(t, r, "c.txt", "untracked\n")
+
+	snap, err := r.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := snap.Branch
+	if b.Head != "main" || b.Upstream != "origin/main" || b.Ahead != 1 || b.Behind != 1 || b.Detached || len(b.Oid) != 40 {
+		t.Fatalf("branch = %+v", b)
+	}
+	if len(snap.Changes) != 1 || snap.Changes[0].Path != "c.txt" {
+		t.Fatalf("changes = %+v", snap.Changes)
+	}
+
+	commits, err := r.Log(ctx, 10, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(commits) != 3 {
+		t.Fatalf("log has %d commits, want 3: %+v", len(commits), commits)
+	}
+	last, err := r.LastCommit(ctx)
+	if err != nil || last.Subject != "local work" || last.Author != "Test" || !slices.Contains(last.Refs, Ref{Name: "main", Kind: RefBranch, Current: true}) {
+		t.Fatalf("last commit = %+v, %v", last, err)
+	}
+
+	if !slices.ContainsFunc(commits, func(c CommitInfo) bool { return slices.Contains(c.Refs, Ref{Name: "origin/main", Kind: RefRemote}) }) {
+		t.Fatalf("origin/main not found in refs: %+v", commits)
+	}
+	if r.State() != StateClean {
+		t.Fatalf("state = %q", r.State())
+	}
+	sh(t, clone, "git", "checkout", "-q", "--detach")
+	if snap, _ := r.Snapshot(ctx); !snap.Branch.Detached || snap.Branch.Head != "" {
+		t.Fatalf("detached branch = %+v", snap.Branch)
+	}
+}
+
+func TestSnapshotUnbornBranch(t *testing.T) {
+	r := newRepo(t)
+	snap, err := r.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.Branch.Head != "main" || snap.Branch.Oid != "" {
+		t.Fatalf("unborn branch = %+v", snap.Branch)
+	}
+	if last, err := r.LastCommit(ctx); last != nil || err != nil {
+		t.Fatalf("LastCommit on unborn = %+v, %v", last, err)
+	}
+}
+
+func TestBranches(t *testing.T) {
+	upstream := newRepo(t)
+	write(t, upstream, "a.txt", "1\n")
+	sh(t, upstream.Root, "git", "add", ".")
+	sh(t, upstream.Root, "git", "commit", "-qm", "first")
+	clone := t.TempDir()
+	sh(t, clone, "git", "clone", "-q", upstream.Root, ".")
+	sh(t, clone, "git", "branch", "feat/x")
+	r, err := Open(ctx, clone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := r.Branches(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, b := range got {
+		names = append(names, b.Name)
+	}
+	if !reflect.DeepEqual(names, []string{"feat/x", "main", "origin/main"}) {
+		t.Fatalf("branches = %v", names)
+	}
+	if !got[1].Current || got[1].Upstream != "origin/main" || got[0].Current || !got[2].Remote || got[2].Time == 0 {
+		t.Fatalf("branch details = %+v", got)
 	}
 }

@@ -10,6 +10,7 @@ export interface DiffViewHandle {
 }
 
 interface Props {
+  root: string;
   change: Change | null;
   /** Bumped after a refresh so the open file is reloaded from disk. */
   version: number;
@@ -32,7 +33,7 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 /** Side-by-side or unified diff of one file: HEAD on the left, working tree on the right. */
-export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView({ change, version, dark }, ref) {
+export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView({ root, change, version, dark }, ref) {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<monaco.editor.IStandaloneDiffEditor | null>(null);
   const [load, setLoad] = useState<Load>({ kind: "empty" });
@@ -91,7 +92,7 @@ export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView({ ch
     }
     let stale = false;
     setLoad((prev) => (prev.kind === "ready" && prev.diff.path === change.path ? prev : { kind: "loading" }));
-    GitService.FileDiff(change)
+    GitService.FileDiff(root, change)
       .then((diff) => {
         if (stale || !diff) return;
         setLoad({ kind: "ready", diff });
@@ -100,7 +101,7 @@ export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView({ ch
     return () => {
       stale = true;
     };
-  }, [change, version]);
+  }, [root, change, version]);
 
   // Swap models when content arrives.
   useEffect(() => {

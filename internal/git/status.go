@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -35,21 +36,47 @@ type Change struct {
 // commit is built from the working tree in a temporary index (see Commit), so
 // the user's own index never decides what gets committed.
 func (r *Repo) Status(ctx context.Context) ([]Change, error) {
-	out, err := r.Git(ctx, "--no-optional-locks", "status", "--porcelain=v2", "-z", "--untracked-files=all")
+	snap, err := r.Snapshot(ctx)
 	if err != nil {
 		return nil, err
 	}
-	changes, err := parseStatus(out)
+	return snap.Changes, nil
+}
+
+// BranchInfo describes HEAD and its upstream, from `git status --branch`.
+type BranchInfo struct {
+	Head     string `json:"head"`     // branch name; empty when detached
+	Oid      string `json:"oid"`      // commit HEAD points at; empty on an unborn branch
+	Detached bool   `json:"detached"` //
+	Upstream string `json:"upstream"` // e.g. origin/main; empty when none is set
+	Ahead    int    `json:"ahead"`    // commits on HEAD not on upstream
+	Behind   int    `json:"behind"`   // commits on upstream not on HEAD
+}
+
+// Snapshot is one `git status` read: the branch and every changed file.
+type Snapshot struct {
+	Branch  BranchInfo `json:"branch"`
+	Changes []Change   `json:"changes"`
+}
+
+// Snapshot reads the branch and the changed files in one git call.
+func (r *Repo) Snapshot(ctx context.Context) (*Snapshot, error) {
+	out, err := r.Git(ctx, "--no-optional-locks", "status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all")
+	if err != nil {
+		return nil, err
+	}
+	changes, branch, err := parseStatus(out)
 	if err != nil {
 		return nil, err
 	}
 	sort.Slice(changes, func(i, j int) bool { return changes[i].Path < changes[j].Path })
-	return changes, nil
+	return &Snapshot{Branch: branch, Changes: changes}, nil
 }
 
-// parseStatus parses `git status --porcelain=v2 -z` output.
-func parseStatus(out []byte) ([]Change, error) {
+// parseStatus parses `git status --porcelain=v2 -z [--branch]` output.
+func parseStatus(out []byte) ([]Change, BranchInfo, error) {
 	changes := []Change{}
+	var branch BranchInfo
 	fields := bytes.Split(out, []byte{0})
 	for i := 0; i < len(fields); i++ {
 		entry := string(fields[i])
@@ -57,15 +84,17 @@ func parseStatus(out []byte) ([]Change, error) {
 			continue
 		}
 		switch entry[0] {
-		case '#', '!':
-			// headers and ignored files
+		case '#':
+			parseBranchHeader(entry, &branch)
+		case '!':
+			// ignored files
 		case '?':
 			changes = append(changes, Change{Path: entry[2:], Status: StatusUntracked})
 		case '1':
 			// 1 XY sub mH mI mW hH hI path
 			p := strings.SplitN(entry, " ", 9)
 			if len(p) != 9 {
-				return nil, fmt.Errorf("bad status entry %q", entry)
+				return nil, branch, fmt.Errorf("bad status entry %q", entry)
 			}
 			if c, ok := ordinaryChange(p[1], p[8]); ok {
 				c.Submodule = p[2][0] == 'S'
@@ -75,7 +104,7 @@ func parseStatus(out []byte) ([]Change, error) {
 			// 2 XY sub mH mI mW hH hI Xscore path NUL origPath
 			p := strings.SplitN(entry, " ", 10)
 			if len(p) != 10 || i+1 >= len(fields) {
-				return nil, fmt.Errorf("bad status entry %q", entry)
+				return nil, branch, fmt.Errorf("bad status entry %q", entry)
 			}
 			i++
 			orig := string(fields[i])
@@ -87,14 +116,39 @@ func parseStatus(out []byte) ([]Change, error) {
 			// u XY sub m1 m2 m3 mW h1 h2 h3 path
 			p := strings.SplitN(entry, " ", 11)
 			if len(p) != 11 {
-				return nil, fmt.Errorf("bad status entry %q", entry)
+				return nil, branch, fmt.Errorf("bad status entry %q", entry)
 			}
 			changes = append(changes, Change{Path: p[10], Status: StatusConflict})
 		default:
-			return nil, fmt.Errorf("unknown status entry %q", entry)
+			return nil, branch, fmt.Errorf("unknown status entry %q", entry)
 		}
 	}
-	return changes, nil
+	return changes, branch, nil
+}
+
+// parseBranchHeader reads one "# branch.*" line.
+func parseBranchHeader(line string, b *BranchInfo) {
+	key, value, _ := strings.Cut(strings.TrimPrefix(line, "# "), " ")
+	switch key {
+	case "branch.oid":
+		if value != "(initial)" {
+			b.Oid = value
+		}
+	case "branch.head":
+		if value == "(detached)" {
+			b.Detached = true
+		} else {
+			b.Head = value
+		}
+	case "branch.upstream":
+		b.Upstream = value
+	case "branch.ab":
+		// "+<ahead> -<behind>"
+		if a, bh, ok := strings.Cut(value, " "); ok {
+			b.Ahead, _ = strconv.Atoi(strings.TrimPrefix(a, "+"))
+			b.Behind, _ = strconv.Atoi(strings.TrimPrefix(bh, "-"))
+		}
+	}
 }
 
 // ordinaryChange folds the index (X) and worktree (Y) states into one status

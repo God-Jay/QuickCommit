@@ -6,27 +6,35 @@ message, commit. Built with Wails v3 (Go) + React + Monaco.
 ## Use
 
 ```bash
-quickcommit [path]        # repo containing path, else $QUICKCOMMIT_REPO, else cwd
+quickcommit [path]          # open the app; add and open the repository at path
+quickcommit commit [path]   # only the commit window (for an IDE external tool), prints the result
 ```
+
+The app runs once: launching it again hands the arguments to the running copy.
+Closing the main window keeps it in the menu bar; quit from the menu bar icon.
+
+- **Projects tab**: a card per repository with branch, ahead/behind, changes
+  and the last commit, updated live as files change.
+- **Project tabs**: IDE-style tool windows. Commit (⌘0) on the left, Git log
+  (⌘9) at the bottom, the branch widget at the top. ⌘K opens the commit window.
+- **Menu bar icon**: every project's branch and changes; click one to open it.
 
 | Key | Action |
 |---|---|
-| `⌘Enter` | Commit (closes the window on success) |
-| `Esc` | Cancel (the message draft is kept per repository) |
+| `⌘K` | Open the commit window for the current project |
+| `⌘0` / `⌘9` | Toggle the Commit / Git tool window |
+| `⌘Enter` | Commit |
+| `Esc` | Close the commit window (the message draft is kept) |
 | `↑ ↓ ← →` / `Space` | Move in the tree / expand-collapse / toggle checkbox |
 | `F7` / `⇧F7` | Next / previous change in the diff |
-| `⌘R` / `F5` | Refresh (also happens whenever the window regains focus) |
+| `⌘R` / `F5` | Refresh |
 
-After a commit, git's summary is printed to stdout, so the terminal that
-launched the dialog shows what was committed.
-
-### Open it from GoLand / IntelliJ
+### Open the commit window from GoLand / IntelliJ
 
 Settings → Tools → External Tools → `+`:
 
-- Program: the full path to `bin/quickcommit` (or the `.app`'s inner binary)
-- Arguments: `$ProjectFileDir$`
-- Untick "Open console for tool output" if you don't want the console
+- Program: the full path to `bin/quickcommit`
+- Arguments: `commit $ProjectFileDir$`
 
 Then bind it under Settings → Keymap → External Tools.
 
@@ -53,29 +61,33 @@ go test ./internal/...           # git layer tests (real git, temp repos)
 ```
 
 Testing the UI in a browser: `wails3 task build:server`, then
-`QUICKCOMMIT_REPO=/some/repo WAILS_SERVER_PORT=8765 bin/quickcommit-server` and
-open http://localhost:8765.
+`QUICKCOMMIT_CONFIG_DIR=/tmp/qc WAILS_SERVER_PORT=8765 bin/quickcommit-server`
+and open http://localhost:8765 (`?view=tray` and `?view=commit&root=…` show the
+other windows). `QUICKCOMMIT_CONFIG_DIR` keeps test runs out of your real
+project list.
 
 ## Layout
 
 ```
-main.go                  app + window; repo path from args/env/cwd
-gitservice.go            methods the frontend calls (bindings are generated)
-internal/git/            git CLI wrapper: status, diff content, commit
+main.go                  CLI, app, single instance, commit-only mode
+core.go                  shared state: project list, open repos, watcher, events
+projectservice.go        project list and card summaries (frontend API)
+gitservice.go            git operations on a project (frontend API)
+windowservice.go         main window, commit window, menu bar panel
+internal/git/            git CLI wrapper: status+branch, diff, commit, log, branches
+internal/project/        persisted project list and open tabs
+internal/watch/          debounced file watching (FSEvents on macOS)
 frontend/src/
-  App.tsx                layout, state, shortcuts, commit flow
-  tree.ts                change list → tree (directory / flat), check states
-  components/ChangesTree virtualized tree with tri-state checkboxes
-  components/DiffView    Monaco diff editor (side-by-side / unified)
-  monaco.ts              trimmed Monaco build: no language services
+  main.tsx               picks the view from the window URL
+  views/                 MainApp (tabs), Home (cards), ProjectView, TrayPanel, CommitDialog
+  components/            CommitWorkspace, ChangesTree, DiffView, LogView, BranchStatus
+  tree.ts, monaco.ts     change tree model; trimmed Monaco build
 ```
 
-## Not done yet (P1+)
+The plan and priorities are in [docs/goland-git-features.md](docs/goland-git-features.md).
 
-- Per-hunk / per-line selection in the diff
-- Commit and Push, push preview
-- Message history, author override, sign-off
-- Before-commit checks (gofmt, golangci-lint, tests)
-- Rollback / add to .gitignore from the tree; multiple repositories
-- File-system watching instead of refresh-on-focus
-- Non-UTF-8 text files are shown as binary
+## Not done yet
+
+See the implementation order in [docs/goland-git-features.md](docs/goland-git-features.md):
+next are the Git log (graph, details, actions), the branch popup actions,
+push / pull / fetch, and file history with annotate.

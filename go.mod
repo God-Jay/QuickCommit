@@ -2,7 +2,11 @@ module quickcommit
 
 go 1.26.0
 
-require github.com/wailsapp/wails/v3 v3.1.0
+require (
+	github.com/fsnotify/fsevents v0.2.0
+	github.com/fsnotify/fsnotify v1.10.1
+	github.com/wailsapp/wails/v3 v3.1.0
+)
 
 require (
 	github.com/coder/websocket v1.8.14 // indirect

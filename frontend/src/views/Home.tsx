@@ -1,0 +1,134 @@
+import { useState } from "react";
+import { ProjectService, WindowService, type ProjectSummary } from "../../bindings/quickcommit";
+import { BranchStatus } from "../components/BranchStatus";
+import { relativeTime, shortPath, STATE_LABEL } from "../format";
+import { Close, Plus, Refresh } from "../icons";
+import { errorMessage } from "../util";
+
+interface Props {
+  projects: ProjectSummary[] | null;
+  onOpen: (root: string) => void;
+  onReload: () => void;
+}
+
+/** The home tab: one card per project, live. */
+export function Home({ projects, onOpen, onReload }: Props) {
+  const [error, setError] = useState<string | null>(null);
+
+  const add = async () => {
+    setError(null);
+    try {
+      const root = await ProjectService.Choose();
+      if (root) onOpen(root);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  };
+
+  return (
+    <div className="home">
+      <header className="home-header">
+        <h1>Projects</h1>
+        <span className="spacer" />
+        <button className="icon-btn" title="Refresh" onClick={onReload}>
+          <Refresh />
+        </button>
+        <button className="primary with-icon" onClick={add}>
+          <Plus /> Add Project
+        </button>
+      </header>
+      {error && <p className="error-text home-error">{error}</p>}
+
+      {projects && projects.length === 0 ? (
+        <div className="home-empty">
+          <p>No projects yet. Add a Git repository to see its branch and changes here.</p>
+          <button className="primary with-icon" onClick={add}>
+            <Plus /> Add Project
+          </button>
+        </div>
+      ) : (
+        <div className="cards">
+          {projects?.map((p) => (
+            <ProjectCard key={p.root} project={p} onOpen={() => onOpen(p.root)} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ProjectCard({ project: p, onOpen }: { project: ProjectSummary; onOpen: () => void }) {
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const dirty = p.changes + p.untracked + p.conflicts > 0;
+
+  return (
+    <article className={`card ${p.error ? "broken" : ""}`} onClick={onOpen} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && onOpen()}>
+      <header className="card-header">
+        <div className="card-title">
+          <h2>{p.name}</h2>
+          <span className="card-path" title={p.root}>
+            {shortPath(p.root)}
+          </span>
+        </div>
+        {confirmRemove ? (
+          <span className="card-confirm" onClick={(e) => e.stopPropagation()}>
+            Remove from list?
+            <button onClick={() => ProjectService.Remove(p.root)}>Remove</button>
+            <button onClick={() => setConfirmRemove(false)}>Keep</button>
+          </span>
+        ) : (
+          <button
+            className="icon-btn card-remove"
+            title="Remove from list (the folder is not touched)"
+            onClick={(e) => {
+              e.stopPropagation();
+              setConfirmRemove(true);
+            }}
+          >
+            <Close />
+          </button>
+        )}
+      </header>
+
+      {p.error ? (
+        <p className="error-text card-error">{p.error}</p>
+      ) : (
+        <>
+          <div className="card-row">
+            <BranchStatus branch={p.branch} />
+            {p.state && <span className="state-badge">{STATE_LABEL[p.state] ?? p.state}</span>}
+          </div>
+          <div className="card-row counts">
+            {dirty ? (
+              <>
+                {p.changes > 0 && <span className="st-modified">{p.changes} changed</span>}
+                {p.untracked > 0 && <span className="st-untracked">{p.untracked} unversioned</span>}
+                {p.conflicts > 0 && <span className="st-conflict">{p.conflicts} conflicts</span>}
+              </>
+            ) : (
+              <span className="muted">Working tree clean</span>
+            )}
+          </div>
+          <div className="card-commit">
+            {p.lastCommit ? (
+              <>
+                <span className="commit-subject">{p.lastCommit.subject}</span>
+                <span className="muted">
+                  {p.lastCommit.author} · {relativeTime(p.lastCommit.time)}
+                </span>
+              </>
+            ) : (
+              <span className="muted">No commits yet</span>
+            )}
+          </div>
+          <footer className="card-actions" onClick={(e) => e.stopPropagation()}>
+            <button onClick={onOpen}>Open</button>
+            <button disabled={!dirty} onClick={() => WindowService.OpenCommitDialog(p.root)} title="Open the commit window (⌘K)">
+              Commit…
+            </button>
+          </footer>
+        </>
+      )}
+    </article>
+  );
+}

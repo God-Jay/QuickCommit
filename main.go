@@ -1,53 +1,172 @@
 package main
 
 import (
+	"context"
 	"embed"
+	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
+
+	"quickcommit/internal/git"
+	"quickcommit/internal/project"
 )
 
 //go:embed all:frontend/dist
 var assets embed.FS
 
-// Usage: quickcommit [path]
-//
-// The repository is the one containing path, else $QUICKCOMMIT_REPO, else the
-// current directory. If none of them is a repository, the window offers a
-// folder picker.
+//go:embed assets/tray-template.png
+var trayIcon []byte
+
+const usage = `Usage:
+  quickcommit [path]          open the app; add and open the repository at path
+  quickcommit commit [path]   only show the commit window for the repository at path (default .)
+`
+
 func main() {
-	startDir := "."
-	if len(os.Args) > 1 && os.Args[1] != "" && os.Args[1][0] != '-' {
-		startDir = os.Args[1]
-	} else if env := os.Getenv("QUICKCOMMIT_REPO"); env != "" {
-		startDir = env
+	args := os.Args[1:]
+	if len(args) > 0 && (args[0] == "-h" || args[0] == "--help") {
+		fmt.Print(usage)
+		return
+	}
+	if len(args) > 0 && args[0] == "commit" {
+		dir := "."
+		if len(args) > 1 {
+			dir = args[1]
+		}
+		runCommitOnly(dir)
+		return
+	}
+	openPath := ""
+	if len(args) > 0 && args[0] != "" && args[0][0] != '-' {
+		openPath = args[0]
+	}
+	runMain(openPath)
+}
+
+func openStore() *project.Store {
+	path, err := project.DefaultPath()
+	if err != nil {
+		log.Fatal(err)
+	}
+	store, err := project.Open(path)
+	if err != nil {
+		log.Fatalf("reading %s: %v", path, err)
+	}
+	return store
+}
+
+// runMain is the full app: home screen, project tabs and the menu bar panel.
+func runMain(openPath string) {
+	core := NewCore(openStore())
+	ctx := context.Background()
+	if openPath != "" {
+		if root, err := core.AddProject(ctx, openPath); err == nil {
+			core.OpenTab(root)
+		} else {
+			log.Print(err)
+		}
 	}
 
 	app := application.New(application.Options{
 		Name:        "QuickCommit",
-		Description: "A modal commit dialog for git",
+		Description: "A Git client with a JetBrains-style workflow",
 		Services: []application.Service{
-			application.NewService(NewGitService(startDir)),
+			application.NewService(&ProjectService{core: core}),
+			application.NewService(&GitService{core: core}),
+			application.NewService(&WindowService{core: core}),
 		},
-		Assets: application.AssetOptions{
-			Handler: application.AssetFileServerFS(assets),
-		},
-		Mac: application.MacOptions{
-			ApplicationShouldTerminateAfterLastWindowClosed: true,
+		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
+		Mac:    application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: false},
+		SingleInstance: &application.SingleInstanceOptions{
+			UniqueID: "dev.local.quickcommit",
+			OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
+				handleSecondInstance(core, data)
+			},
 		},
 	})
 
-	app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:            "Commit Changes",
-		Width:            1200,
-		Height:           780,
-		MinWidth:         760,
-		MinHeight:        480,
-		BackgroundColour: application.NewRGB(30, 31, 34),
-		URL:              "/",
+	newMainWindow(app)
+	newTray(app, trayIcon)
+
+	// Clicking the Dock icon brings the main window back after it was closed.
+	app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) {
+		showMain()
 	})
 
+	if err := app.Run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+// handleSecondInstance runs in the first instance when the command is run
+// again: `quickcommit path` opens that project, `quickcommit commit path`
+// opens its commit window.
+func handleSecondInstance(core *Core, data application.SecondInstanceData) {
+	args := data.Args
+	if len(args) > 0 {
+		args = args[1:] // drop the program name
+	}
+	abs := func(p string) string {
+		if filepath.IsAbs(p) {
+			return p
+		}
+		return filepath.Join(data.WorkingDir, p)
+	}
+	ctx := context.Background()
+	switch {
+	case len(args) > 0 && args[0] == "commit":
+		dir := data.WorkingDir
+		if len(args) > 1 {
+			dir = abs(args[1])
+		}
+		r, err := git.Open(ctx, dir)
+		if err != nil {
+			log.Print(err)
+			return
+		}
+		core.Allow(r.Root)
+		application.InvokeAsync(func() { openCommitDialog(r.Root) })
+	case len(args) > 0 && args[0] != "" && args[0][0] != '-':
+		root, err := core.AddProject(ctx, abs(args[0]))
+		if err != nil {
+			log.Print(err)
+			return
+		}
+		ws := &WindowService{core: core}
+		application.InvokeAsync(func() { ws.ShowProject(root) })
+	default:
+		application.InvokeAsync(showMain)
+	}
+}
+
+// runCommitOnly is the classic modal commit dialog on its own, for an IDE's
+// external-tool hook: it prints the commit summary and exits when closed.
+func runCommitOnly(dir string) {
+	r, err := git.Open(context.Background(), dir)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	core := NewCore(openStore())
+	core.commitOnly = true
+	core.Allow(r.Root)
+
+	app := application.New(application.Options{
+		Name:        "QuickCommit",
+		Description: "Commit dialog",
+		Services: []application.Service{
+			application.NewService(&ProjectService{core: core}),
+			application.NewService(&GitService{core: core, printCommits: true}),
+			application.NewService(&WindowService{core: core}),
+		},
+		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
+		Mac:    application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
+	})
+	openCommitDialog(r.Root)
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
 	}

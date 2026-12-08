@@ -1,48 +1,67 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Application, Window } from "@wailsio/runtime";
-import { GitService, type RepoInfo } from "../bindings/quickcommit";
-import type { Change } from "../bindings/quickcommit/internal/git/models";
-import { ChangesTree } from "./components/ChangesTree";
-import { DiffView, type DiffViewHandle } from "./components/DiffView";
-import { CollapseAll, ExpandAll, FolderTree, Refresh } from "./icons";
-import { allContainerIds, buildTree, checkedByDefault, isCheckable, visibleRows, type Grouping } from "./tree";
-import { errorMessage, isMac, usePersistentState, usePrefersDark } from "./util";
+import { GitService } from "../../bindings/quickcommit";
+import type { BranchInfo, Change, CommitResult } from "../../bindings/quickcommit/internal/git/models";
+import { useRepoChanged } from "../api";
+import { ChangesTree } from "./ChangesTree";
+import { DiffView, type DiffViewHandle } from "./DiffView";
+import { CollapseAll, ExpandAll, FolderTree, Refresh } from "../icons";
+import { allContainerIds, buildTree, checkedByDefault, isCheckable, visibleRows, type Grouping } from "../tree";
+import { errorMessage, isMac, usePersistentState } from "../util";
 
 const SUBJECT_LIMIT = 72;
 
-export default function App() {
-  const dark = usePrefersDark();
-  const [repo, setRepo] = useState<RepoInfo | null>(null);
-  const [openError, setOpenError] = useState<string | null>(null);
+interface Props {
+  root: string;
+  /**
+   * "dialog": the modal commit window; Cancel and a successful commit close it.
+   * "tool": the Commit tool window inside a project tab; it stays open.
+   */
+  mode: "dialog" | "tool";
+  /** Only the active tab reacts to keyboard shortcuts. */
+  active: boolean;
+  dark: boolean;
+  /** Dialog mode: close the window. */
+  onClose?: () => void;
+  onCommitted?: (res: CommitResult) => void;
+}
 
+/** Changes tree, diff preview and commit message: the core of both commit UIs. */
+export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted }: Props) {
   const [changes, setChanges] = useState<Change[]>([]);
+  const [branch, setBranch] = useState<BranchInfo | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [grouping, setGrouping] = usePersistentState<Grouping>("qc.grouping", "directory");
-  const [leftWidth, setLeftWidth] = usePersistentState("qc.leftWidth", 420);
+  const [leftWidth, setLeftWidth] = usePersistentState(`qc.leftWidth.${mode}`, 420);
 
-  const [message, setMessage] = useState("");
+  const draftKey = `qc.draft:${root}`;
+  const [message, setMessage] = useState(() => localStorage.getItem(draftKey) ?? "");
   const [amend, setAmend] = useState(false);
   const amendPrefill = useRef<string | null>(null);
   const [committing, setCommitting] = useState(false);
   const [commitError, setCommitError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const knownPaths = useRef<Set<string>>(new Set());
   const diffRef = useRef<DiffViewHandle>(null);
   const messageRef = useRef<HTMLTextAreaElement>(null);
-  const treeWrapRef = useRef<HTMLDivElement>(null);
-
-  const draftKey = repo ? `qc.draft:${repo.root}` : null;
+  const busy = useRef(false);
 
   // ---- loading -----------------------------------------------------------
 
   const refresh = useCallback(async () => {
+    if (busy.current) return;
+    busy.current = true;
     try {
-      const list = (await GitService.Status()) ?? [];
+      const snap = await GitService.Snapshot(root);
+      if (!snap) return;
+      const list = snap.changes ?? [];
       setChanges(list);
+      setBranch(snap.branch);
       // Keep the user's choices; new tracked changes start checked, new unversioned files don't.
       // Snapshot the known paths now: the updater below runs later, after the ref is replaced.
       const known = knownPaths.current;
@@ -57,49 +76,27 @@ export default function App() {
       });
       knownPaths.current = new Set(list.map((c) => c.path));
       setVersion((v) => v + 1);
+      setLoadError(null);
       setLoaded(true);
     } catch (err) {
-      setCommitError(errorMessage(err));
+      setLoadError(errorMessage(err));
+    } finally {
+      busy.current = false;
     }
-  }, []);
-
-  const openRepo = useCallback(
-    async (info: RepoInfo) => {
-      setRepo(info);
-      setOpenError(null);
-      knownPaths.current = new Set();
-      setSelectedId(null);
-      setMessage(localStorage.getItem(`qc.draft:${info.root}`) ?? "");
-      Window.SetTitle(`Commit Changes — ${info.name}${info.branch ? ` (${info.branch})` : ""}`).catch(() => {});
-      await refresh();
-      messageRef.current?.focus();
-    },
-    [refresh],
-  );
+  }, [root]);
 
   useEffect(() => {
-    GitService.Repo()
-      .then((info) => info && openRepo(info))
-      .catch((err) => setOpenError(errorMessage(err)));
-  }, [openRepo]);
+    refresh();
+    if (mode === "dialog") messageRef.current?.focus();
+  }, [refresh, mode]);
 
-  const chooseRepo = async () => {
-    try {
-      const info = await GitService.ChooseRepo();
-      if (info) await openRepo(info);
-    } catch (err) {
-      setOpenError(errorMessage(err));
-    }
-  };
+  useRepoChanged(root, refresh);
 
-  // Re-read the working tree whenever the window comes back to the front.
   useEffect(() => {
-    const onFocus = () => {
-      if (repo && !committing) refresh();
-    };
+    const onFocus = () => !committing && refresh();
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
-  }, [repo, committing, refresh]);
+  }, [committing, refresh]);
 
   // ---- tree --------------------------------------------------------------
 
@@ -139,11 +136,11 @@ export default function App() {
 
   const checkablePaths = useMemo(() => changes.filter(isCheckable).map((c) => c.path), [changes]);
   const selectedCount = checkablePaths.filter((p) => checked.has(p)).length;
+  const hasHead = !!branch?.oid;
 
   // ---- message & commit --------------------------------------------------
 
   useEffect(() => {
-    if (!draftKey) return;
     if (message && message !== amendPrefill.current) localStorage.setItem(draftKey, message);
     else localStorage.removeItem(draftKey);
   }, [draftKey, message]);
@@ -153,7 +150,7 @@ export default function App() {
     setCommitError(null);
     if (on && message.trim() === "") {
       try {
-        const last = await GitService.LastCommitMessage();
+        const last = await GitService.LastCommitMessage(root);
         amendPrefill.current = last;
         setMessage(last);
       } catch (err) {
@@ -171,35 +168,42 @@ export default function App() {
     if (!canCommit) return;
     setCommitting(true);
     setCommitError(null);
+    setNotice(null);
     try {
       const paths = checkablePaths.filter((p) => checked.has(p));
-      await GitService.Commit({ message, paths, amend });
-      if (draftKey) localStorage.removeItem(draftKey);
-      await Application.Quit();
+      const res = await GitService.Commit(root, { message, paths, amend });
+      localStorage.removeItem(draftKey);
+      if (res) onCommitted?.(res);
+      if (mode === "dialog") {
+        onClose?.();
+        return;
+      }
+      setMessage("");
+      setAmend(false);
+      amendPrefill.current = null;
+      if (res) setNotice(`Committed ${res.hash.slice(0, 8)}: ${res.subject}${res.warning ? ` (${res.warning})` : ""}`);
     } catch (err) {
       setCommitError(errorMessage(err));
+    } finally {
       setCommitting(false);
       refresh();
     }
-  }, [canCommit, checkablePaths, checked, message, amend, draftKey, refresh]);
+  }, [canCommit, checkablePaths, checked, root, message, amend, draftKey, mode, onClose, onCommitted, refresh]);
 
-  const cancel = useCallback(() => {
-    Application.Quit();
-  }, []);
-
-  // ---- global shortcuts --------------------------------------------------
+  // ---- shortcuts ---------------------------------------------------------
 
   useEffect(() => {
+    if (!active) return;
     const onKey = (e: KeyboardEvent) => {
       const mod = isMac ? e.metaKey : e.ctrlKey;
       if (mod && e.key === "Enter") {
         e.preventDefault();
         commit();
-      } else if (e.key === "Escape") {
+      } else if (e.key === "Escape" && mode === "dialog") {
         // Let Monaco close its own widgets (find, etc.) first.
         if (e.defaultPrevented || (e.target as HTMLElement)?.closest?.(".monaco-editor")) return;
         e.preventDefault();
-        cancel();
+        onClose?.();
       } else if (e.key === "F7") {
         e.preventDefault();
         diffRef.current?.goToDiff(e.shiftKey ? "previous" : "next");
@@ -210,7 +214,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [commit, cancel, refresh]);
+  }, [active, mode, commit, onClose, refresh]);
 
   // ---- splitter ----------------------------------------------------------
 
@@ -231,29 +235,12 @@ export default function App() {
 
   // ---- render ------------------------------------------------------------
 
-  if (openError && !repo) {
-    return (
-      <div className="no-repo">
-        <h1>No Git repository</h1>
-        <p className="error-text">{openError}</p>
-        <p>
-          Run <code>quickcommit &lt;path&gt;</code> from a terminal, or pick a folder.
-        </p>
-        <div className="buttons">
-          <button onClick={cancel}>Quit</button>
-          <button className="primary" onClick={chooseRepo}>
-            Choose Folder…
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   const subject = message.split("\n", 1)[0];
   const subjectTooLong = subject.length > SUBJECT_LIMIT;
+  const branchLabel = branch ? (branch.detached ? `detached at ${branch.oid.slice(0, 8)}` : branch.head) : "";
 
   return (
-    <div className="app">
+    <div className={`commit-workspace mode-${mode}`}>
       <div className="main">
         <div className="left" style={{ width: leftWidth }}>
           <div className="toolbar">
@@ -276,8 +263,10 @@ export default function App() {
             </button>
           </div>
 
-          <div className="tree-wrap" ref={treeWrapRef}>
-            {loaded && changes.length === 0 ? (
+          <div className="tree-wrap">
+            {loadError ? (
+              <div className="empty error-text">{loadError}</div>
+            ) : loaded && changes.length === 0 ? (
               <div className="empty">No changes</div>
             ) : (
               <ChangesTree
@@ -295,7 +284,7 @@ export default function App() {
           <div className="message-area">
             <div className="message-header">
               <label className="toggle">
-                <input type="checkbox" checked={amend} onChange={(e) => toggleAmend(e.target.checked)} disabled={!repo?.hasHead} />
+                <input type="checkbox" checked={amend} onChange={(e) => toggleAmend(e.target.checked)} disabled={!hasHead} />
                 Amend
               </label>
               <span className={`subject-len ${subjectTooLong ? "warn" : ""}`} title={`Keep the first line under ${SUBJECT_LIMIT} characters`}>
@@ -310,12 +299,23 @@ export default function App() {
               spellCheck
               onChange={(e) => setMessage(e.target.value)}
             />
+            {mode === "tool" && (
+              <div className="tool-commit-bar">
+                <span className="selection">
+                  {selectedCount} of {checkablePaths.length} selected
+                </span>
+                <span className="spacer" />
+                <button className="primary" onClick={commit} disabled={!canCommit} title={`${isMac ? "⌘" : "Ctrl+"}Enter`}>
+                  {committing ? "Committing…" : amend ? "Amend Commit" : "Commit"}
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
         <div className="splitter" onMouseDown={startResize} />
 
-        <DiffView ref={diffRef} change={selectedChange} version={version} dark={dark} />
+        <DiffView ref={diffRef} root={root} change={selectedChange} version={version} dark={dark} />
       </div>
 
       {commitError && (
@@ -326,27 +326,33 @@ export default function App() {
           </button>
         </div>
       )}
+      {notice && !commitError && (
+        <div className="commit-notice" role="status">
+          <span>{notice}</span>
+          <button className="icon-btn" title="Dismiss" onClick={() => setNotice(null)}>
+            ✕
+          </button>
+        </div>
+      )}
 
-      <footer className="bottom-bar">
-        <span className="repo-info" title={repo?.root}>
-          {repo && (
-            <>
-              <strong>{repo.name}</strong>
-              {repo.branch && <span className="branch">{repo.branch}</span>}
-            </>
-          )}
-        </span>
-        <span className="selection">
-          {selectedCount} of {checkablePaths.length} {checkablePaths.length === 1 ? "file" : "files"} selected
-        </span>
-        <span className="spacer" />
-        <button onClick={cancel} disabled={committing}>
-          Cancel
-        </button>
-        <button className="primary" onClick={commit} disabled={!canCommit} title={`${isMac ? "⌘" : "Ctrl+"}Enter`}>
-          {committing ? "Committing…" : amend ? "Amend Commit" : "Commit"}
-        </button>
-      </footer>
+      {mode === "dialog" && (
+        <footer className="bottom-bar">
+          <span className="repo-info" title={root}>
+            <strong>{root.slice(root.lastIndexOf("/") + 1)}</strong>
+            {branchLabel && <span className="branch">{branchLabel}</span>}
+          </span>
+          <span className="selection">
+            {selectedCount} of {checkablePaths.length} {checkablePaths.length === 1 ? "file" : "files"} selected
+          </span>
+          <span className="spacer" />
+          <button onClick={onClose} disabled={committing}>
+            Cancel
+          </button>
+          <button className="primary" onClick={commit} disabled={!canCommit} title={`${isMac ? "⌘" : "Ctrl+"}Enter`}>
+            {committing ? "Committing…" : amend ? "Amend Commit" : "Commit"}
+          </button>
+        </footer>
+      )}
     </div>
   );
 }
