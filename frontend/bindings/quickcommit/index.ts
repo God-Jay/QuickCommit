@@ -3,6 +3,7 @@
 
 import * as ConflictService from "./conflictservice.js";
 import * as GitService from "./gitservice.js";
+import * as LogService from "./logservice.js";
 import * as OpService from "./opservice.js";
 import * as ProjectService from "./projectservice.js";
 import * as SettingsService from "./settingsservice.js";
@@ -11,6 +12,7 @@ import * as WindowService from "./windowservice.js";
 export {
     ConflictService,
     GitService,
+    LogService,
     OpService,
     ProjectService,
     SettingsService,
@@ -21,6 +23,7 @@ export {
 export type {
     AutoFetchFailure,
     ConflictList,
+    LogContaining,
     OpEvent,
     PatchSource,
     ProjectSummary,

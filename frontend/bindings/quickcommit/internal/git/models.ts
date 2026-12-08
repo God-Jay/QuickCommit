@@ -166,6 +166,52 @@ export interface CommandRecord {
 }
 
 /**
+ * CommitDetail is everything the Log's details pane shows about a commit.
+ */
+export interface CommitDetail {
+    "hash": string;
+    "parents": string[] | null;
+    "author": string;
+    "authorEmail": string;
+
+    /**
+     * Unix seconds
+     */
+    "authorTime": number;
+    "committer": string;
+    "committerEmail": string;
+    "commitTime": number;
+
+    /**
+     * full message
+     */
+    "message": string;
+    "refs": Ref[] | null;
+
+    /**
+     * Files changed by the commit; a merge is compared with its first parent.
+     */
+    "files": CommitFileChange[] | null;
+}
+
+/**
+ * CommitFileChange is one file changed between two revisions.
+ */
+export interface CommitFileChange {
+    "path": string;
+
+    /**
+     * renames and copies
+     */
+    "oldPath"?: string;
+
+    /**
+     * modified, added, deleted, renamed
+     */
+    "status": Status;
+}
+
+/**
  * CommitInfo is one entry of the history.
  */
 export interface CommitInfo {
@@ -346,6 +392,162 @@ export interface FileContent {
 }
 
 /**
+ * GraphEdge is one line segment drawn in a row.
+ */
+export interface GraphEdge {
+    /**
+     * EdgePass, EdgeIn or EdgeOut
+     */
+    "kind": number;
+
+    /**
+     * lane at the top (EdgePass, EdgeIn) or the node's lane (EdgeOut)
+     */
+    "from": number;
+
+    /**
+     * lane at the bottom (EdgePass, EdgeOut) or the node's lane (EdgeIn)
+     */
+    "to": number;
+    "color": number;
+}
+
+/**
+ * GraphRow is the drawing of one commit row.
+ */
+export interface GraphRow {
+    /**
+     * column of the commit's node
+     */
+    "lane": number;
+
+    /**
+     * colour index of the node (the lane's colour)
+     */
+    "color": number;
+
+    /**
+     * number of lanes used in this row
+     */
+    "width": number;
+    "edges": GraphEdge[] | null;
+}
+
+/**
+ * HistoryOutcome is the result of an operation that can stop halfway
+ * (cherry-pick, revert, rebase): on conflicts, or at an "edit" step of an
+ * interactive rebase, the repository is left in that state for the user to
+ * resolve and continue.
+ */
+export interface HistoryOutcome {
+    /**
+     * the operation is still in progress
+     */
+    "stopped": boolean;
+
+    /**
+     * it stopped on conflicts
+     */
+    "conflict": boolean;
+
+    /**
+     * the repository's state afterwards
+     */
+    "state": State;
+
+    /**
+     * git's messages
+     */
+    "output": string;
+}
+
+/**
+ * LogFilter is what one Log tab shows.
+ * 
+ * Branches and Paths shape the graph (git rewrites parents through the
+ * commits that touch the paths); the other filters only pick rows from it.
+ */
+export interface LogFilter {
+    /**
+     * Revisions to start from: "refs/heads/main", "origin/main", "HEAD"…
+     * Empty means every branch, remote branch and tag, plus HEAD.
+     */
+    "branches": string[] | null;
+
+    /**
+     * substring (or regex with Regex) of the author name or email
+     */
+    "author": string;
+
+    /**
+     * committer date, Unix seconds; 0 = no limit
+     */
+    "since": number;
+    "until": number;
+
+    /**
+     * files or directories, relative to the root
+     */
+    "paths": string[] | null;
+
+    /**
+     * Text matches the commit message; a hex string of 4+ characters also
+     * matches hash prefixes.
+     */
+    "text": string;
+    "regex": boolean;
+    "caseSensitive": boolean;
+}
+
+/**
+ * LogQueryResult describes a computed query; rows are read with LogPage.
+ */
+export interface LogQueryResult {
+    /**
+     * pass to LogPage; changes when the result changes
+     */
+    "id": string;
+
+    /**
+     * rows
+     */
+    "total": number;
+
+    /**
+     * widest graph row, in lanes
+     */
+    "maxWidth": number;
+
+    /**
+     * rows were picked by author/date/text, so the graph has no lines
+     */
+    "filtered": boolean;
+
+    /**
+     * git config user.email, to highlight own commits
+     */
+    "userEmail": string;
+
+    /**
+     * "" on an unborn branch
+     */
+    "headHash": string;
+}
+
+/**
+ * LogRow is one row of the Log.
+ */
+export interface LogRow {
+    "commit": CommitInfo;
+    "graph": GraphRow;
+
+    /**
+     * reachable from HEAD (the current branch)
+     */
+    "onHead": boolean;
+}
+
+/**
  * MergeChunk is one region of a three-way merge, as half-open line ranges
  * into the base, ours and theirs line slices. The chunks cover all three
  * files in order: concatenating every chunk's base lines gives base back,
@@ -380,6 +582,67 @@ export interface MergeInput {
 export interface PatchOptions {
     "paths": string[] | null;
     "commits": string[] | null;
+}
+
+/**
+ * PushedInfo says which of the given commits the current branch's upstream
+ * already has: rewriting them needs a force push.
+ */
+export interface PushedInfo {
+    /**
+     * e.g. origin/main; "" when none is set
+     */
+    "upstream": string;
+
+    /**
+     * the given hashes reachable from the upstream
+     */
+    "pushed": string[] | null;
+}
+
+/**
+ * RebaseEntry is one line of an interactive rebase, oldest first.
+ */
+export interface RebaseEntry {
+    "hash": string;
+    "action": string;
+    "subject": string;
+
+    /**
+     * full message; the new one for reword and squash
+     */
+    "message": string;
+    "author": string;
+
+    /**
+     * author time, Unix seconds
+     */
+    "time": number;
+}
+
+/**
+ * RebasePlan is what an interactive rebase from a commit would rewrite.
+ */
+export interface RebasePlan {
+    /**
+     * the oldest commit rewritten
+     */
+    "base": string;
+
+    /**
+     * HEAD when the plan was read
+     */
+    "head": string;
+
+    /**
+     * the current branch, "" when detached
+     */
+    "branch": string;
+
+    /**
+     * base … HEAD, oldest first, all "pick"
+     */
+    "entries": RebaseEntry[] | null;
 }
 
 /**
@@ -422,6 +685,36 @@ export enum RefKind {
      * detached HEAD
      */
     RefHead = "head",
+};
+
+/**
+ * ResetMode is how Reset Current Branch moves HEAD.
+ */
+export enum ResetMode {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    /**
+     * keep the index and the working tree
+     */
+    ResetSoft = "soft",
+
+    /**
+     * keep the working tree, reset the index
+     */
+    ResetMixed = "mixed",
+
+    /**
+     * discard every local change
+     */
+    ResetHard = "hard",
+
+    /**
+     * keep local changes, refuse if they conflict
+     */
+    ResetKeep = "keep",
 };
 
 /**

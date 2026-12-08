@@ -10,6 +10,7 @@ func featureServices(core *Core) []application.Service {
 		// --- Local changes: partial commit, rollback, changelists, shelve (M1) ---
 
 		// --- Log and history operations (M2.1, M2.2) ---
+		application.NewService(NewLogService(core)),
 
 		// --- Branches, remotes, fetch/pull/push (M2.3–M2.5) ---
 
