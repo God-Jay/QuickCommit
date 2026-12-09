@@ -21,6 +21,7 @@ declare module "@wailsio/runtime" {
             "askpass:done": main$0.AuthPromptDone;
             "askpass:prompt": main$0.AuthPrompt;
             "autofetch:failed": main$0.AutoFetchFailure;
+            "changes:show": main$0.ChangesSpec;
             "console:commands": git$0.CommandRecord[] | null;
             "op:done": main$0.OpEvent;
             "op:progress": main$0.OpEvent;

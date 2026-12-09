@@ -1,39 +1,134 @@
 import { useEffect, useState } from "react";
+import { Events } from "@wailsio/runtime";
+import { ChangesShow } from "../../../bindings/events";
 import { WindowService, type ChangesSpec } from "../../../bindings/quickcommit";
 import { Status } from "../../../bindings/quickcommit/internal/git/models";
 import { hotkeyLabel } from "../../hotkeys";
-import { CollapseAll, ExpandAll } from "../../icons";
+import { CollapseAll, DockWindow, ExpandAll, SeparateWindow } from "../../icons";
+import { Dialog, openDialog } from "../../ui/Dialog";
 import { notifyError } from "../../ui/toast";
-import { errorMessage, usePersistentState } from "../../util";
+import { errorMessage, usePersistentState, usePrefersDark } from "../../util";
 import { RevisionDiff } from "../RevisionDiff";
 import { COLLAPSE_ALL_KEY, EXPAND_ALL_KEY, FileTree, folderIds } from "./FileTree";
 import "./log.css";
 
 export type { ChangesSpec };
 
-/**
- * Shows the changed files and their diffs in a window of its own, with
- * traffic lights, that can be moved, resized and kept open next to the Log.
- */
-export function openChangesWindow(spec: Omit<ChangesSpec, "initial"> & { initial?: string }) {
+type Spec = Omit<ChangesSpec, "initial"> & { initial?: string };
+
+// Where changes open: a window of their own (the default) or a dialog in
+// the main window. The button in the view's toolbar switches and remembers it.
+const SEPARATE_KEY = "qc.changes.separateWindow";
+const separateWindow = () => localStorage.getItem(SEPARATE_KEY) !== "false";
+const setSeparateWindow = (on: boolean) => localStorage.setItem(SEPARATE_KEY, JSON.stringify(on));
+
+/** Shows the changed files and their diffs, in a separate window or a dialog (the user's choice). */
+export function openChanges(spec: Spec) {
+  if (separateWindow()) openChangesWindow(spec);
+  else openChangesDialog({ ...spec, initial: spec.initial ?? "" });
+}
+
+/** A window of its own, with traffic lights, that can be moved, resized and kept open next to the Log. */
+function openChangesWindow(spec: Spec) {
+  prepared = false; // the backend loads a new spare after using one
   WindowService.OpenChangesWindow({ ...spec, initial: spec.initial ?? "" }).catch((err) => notifyError("Could not open the changes window", err));
 }
 
-/** The view of a changes window (?view=changes&id=…): the files on the left, the selected file's diff on the right. */
-export function ChangesWindow({ id, dark }: { id: string; dark: boolean }) {
+/**
+ * Has a changes window loaded in the background (hidden), so the next
+ * "open in a separate window" shows at once instead of loading the app first.
+ * With ifPreferred, only when changes open in separate windows.
+ */
+export function prepareChangesWindow(ifPreferred = false) {
+  if (prepared || (ifPreferred && !separateWindow())) return;
+  prepared = true;
+  WindowService.PrepareChangesWindow().catch(() => (prepared = false));
+}
+let prepared = false;
+
+/** A large dialog in the main window. */
+function openChangesDialog(spec: ChangesSpec) {
+  prepareChangesWindow();
+  return openDialog((close) => (
+    <Dialog title={spec.title} onClose={close} large>
+      <Changes
+        spec={spec}
+        separate={false}
+        onSwitch={(path) => {
+          setSeparateWindow(true);
+          close();
+          openChangesWindow({ ...spec, initial: path ?? "" });
+        }}
+      />
+    </Dialog>
+  ));
+}
+
+// A changes window moved back into the main window (DockChangesWindow).
+if (!new URLSearchParams(location.search).get("view")) {
+  Events.On(ChangesShow, (ev) => ev.data && openChangesDialog(ev.data));
+}
+
+let spareWait: Promise<string> | null = null;
+
+/**
+ * The view of a changes window: the files on the left, the selected file's
+ * diff on the right. ?view=changes&id=… shows those changes; a spare window
+ * (?view=changes&spare=…) loads hidden and waits to be given some.
+ */
+export function ChangesWindow({ id: givenId, spare, dark }: { id: string; spare: string; dark: boolean }) {
+  const [id, setId] = useState(givenId);
   const [spec, setSpec] = useState<ChangesSpec | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
+    if (id || !spare) return;
+    // One wait per page: effects can run twice (React StrictMode), and a
+    // second call must not take the changes the window is given.
+    spareWait ??= WindowService.WaitForChanges(spare);
+    let alive = true;
+    spareWait.then((got) => alive && got && setId(got)).catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [id, spare]);
+  useEffect(() => {
+    if (!id) return;
     WindowService.ChangesWindowSpec(id)
       .then((s) => (s ? setSpec(s) : setError("These changes are no longer available.")))
       .catch((err) => setError(errorMessage(err)));
   }, [id]);
   if (error) return <div className="lg-empty error-text">{error}</div>;
-  if (!spec) return <div className="lg-empty muted">Loading…</div>;
-  return <Changes spec={spec} dark={dark} />;
+  if (!spec) return id ? <div className="lg-empty muted">Loading…</div> : null;
+  return (
+    <div className="lg-changes-window">
+      <Changes
+        spec={spec}
+        dark={dark}
+        separate
+        onSwitch={(path) => {
+          setSeparateWindow(false);
+          WindowService.DockChangesWindow(id, path ?? "").catch((err) => notifyError("Could not move to the main window", err));
+        }}
+      />
+    </div>
+  );
 }
 
-function Changes({ spec, dark }: { spec: ChangesSpec; dark: boolean }) {
+function Changes({
+  spec,
+  dark: darkProp,
+  separate,
+  onSwitch,
+}: {
+  spec: ChangesSpec;
+  dark?: boolean;
+  /** Shown in a window of its own (else in a dialog of the main window). */
+  separate: boolean;
+  /** Switch between the separate window and the dialog, keeping the selected file. */
+  onSwitch: (path: string | null) => void;
+}) {
+  const prefersDark = usePrefersDark();
+  const dark = darkProp ?? prefersDark;
   const files = spec.files ?? [];
   const [path, setPath] = useState<string | null>(spec.initial || files[0]?.path || null);
   const [sideBySide, setSideBySide] = useState(true);
@@ -57,7 +152,7 @@ function Changes({ spec, dark }: { spec: ChangesSpec; dark: boolean }) {
   };
 
   return (
-    <div className="lg-changes lg-changes-window">
+    <div className="lg-changes">
       <div className="lg-changes-files" style={{ width: filesWidth }}>
         <div className="toolbar">
           <span className="lg-pane-title">
@@ -91,6 +186,9 @@ function Changes({ spec, dark }: { spec: ChangesSpec; dark: boolean }) {
             <input type="checkbox" checked={!sideBySide} onChange={(e) => setSideBySide(!e.target.checked)} />
             Unified
           </label>
+          <button className="icon-btn" title={separate ? "Open in Main Window" : "Open in Separate Window"} onClick={() => onSwitch(path)}>
+            {separate ? <DockWindow /> : <SeparateWindow />}
+          </button>
         </div>
         {file ? (
           <RevisionDiff

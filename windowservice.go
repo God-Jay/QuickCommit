@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"net/url"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -51,40 +53,179 @@ type ChangesSpec struct {
 	Initial string                 `json:"initial"` // file selected first
 }
 
+// EventShowChanges asks the main window to show changes in a dialog (a
+// changes window moved back into it).
+const EventShowChanges = "changes:show"
+
+func init() {
+	application.RegisterEvent[ChangesSpec](EventShowChanges)
+}
+
+// Changes windows. A new webview takes a moment to load the app before it
+// can show anything, so one changes window is kept loaded and hidden (the
+// spare): opening changes hands it the spec and shows it at once, and a new
+// spare is loaded in the background.
 var changesWindows = struct {
 	sync.Mutex
 	next  int
-	specs map[string]ChangesSpec
-}{specs: map[string]ChangesSpec{}}
+	specs map[string]ChangesSpec                // by changes id
+	wins  map[string]*application.WebviewWindow // by changes id
+	spare *spareWindow                          // nil until prepared
+}{specs: map[string]ChangesSpec{}, wins: map[string]*application.WebviewWindow{}}
 
-// OpenChangesWindow shows changed files and their diffs in a window of its own.
+type spareWindow struct {
+	w      *application.WebviewWindow // nil while it is being created
+	token  string
+	id     *string     // the changes id it is given, for its closing hook
+	ready  int         // WaitForChanges calls waiting: its page is loaded
+	assign chan string // the changes id it is given
+}
+
+const (
+	changesWidth  = 1280
+	changesHeight = 820
+)
+
+func changesTitle(spec ChangesSpec) string {
+	if base := filepath.Base(spec.Root); base != "" && base != "." {
+		return spec.Title + " — " + base
+	}
+	return spec.Title
+}
+
+// newChangesWindow creates a changes window for the URL; *id is set once it
+// shows changes. Call it without holding changesWindows: creating a window
+// waits for the main thread, where the closing hooks take that lock.
+func newChangesWindow(name, title, url string, hidden bool, id *string) *application.WebviewWindow {
+	w := application.Get().Window.NewWithOptions(application.WebviewWindowOptions{
+		Name:             name,
+		Title:            title,
+		Width:            changesWidth,
+		Height:           changesHeight,
+		MinWidth:         640,
+		MinHeight:        400,
+		Hidden:           hidden,
+		BackgroundColour: application.NewRGB(30, 31, 34),
+		URL:              url,
+	})
+	w.RegisterHook(events.Common.WindowClosing, func(*application.WindowEvent) {
+		changesWindows.Lock()
+		defer changesWindows.Unlock()
+		if *id != "" {
+			delete(changesWindows.specs, *id)
+			delete(changesWindows.wins, *id)
+		}
+		if sp := changesWindows.spare; sp != nil && sp.w == w {
+			changesWindows.spare = nil
+		}
+	})
+	return w
+}
+
+// PrepareChangesWindow loads the hidden spare changes window, if there is
+// none, so that the next changes open without delay.
+func (s *WindowService) PrepareChangesWindow() {
+	prepareSpare()
+}
+
+func prepareSpare() {
+	changesWindows.Lock()
+	if changesWindows.spare != nil {
+		changesWindows.Unlock()
+		return
+	}
+	changesWindows.next++
+	sp := &spareWindow{token: fmt.Sprint(changesWindows.next), id: new(string), assign: make(chan string, 1)}
+	changesWindows.spare = sp
+	changesWindows.Unlock()
+
+	w := newChangesWindow("changes-spare:"+sp.token, "Changes", "/?view=changes&spare="+sp.token, true, sp.id)
+	changesWindows.Lock()
+	sp.w = w
+	changesWindows.Unlock()
+}
+
+// WaitForChanges is called by the spare window once loaded: it returns the
+// changes id to show when the window is given some, or "" if it closes first.
+func (s *WindowService) WaitForChanges(ctx context.Context, token string) string {
+	changesWindows.Lock()
+	sp := changesWindows.spare
+	if sp == nil || sp.token != token {
+		changesWindows.Unlock()
+		return ""
+	}
+	sp.ready++
+	changesWindows.Unlock()
+	defer func() {
+		changesWindows.Lock()
+		sp.ready--
+		changesWindows.Unlock()
+	}()
+	select {
+	case id := <-sp.assign:
+		// A page that waited more than once (a reload) gets the id on every
+		// call it still has waiting.
+		sp.assign <- id
+		return id
+	case <-ctx.Done():
+		return ""
+	}
+}
+
+// OpenChangesWindow shows changed files and their diffs in a window of its
+// own: the spare one if it is loaded, else a new one.
 func (s *WindowService) OpenChangesWindow(spec ChangesSpec) {
 	changesWindows.Lock()
 	changesWindows.next++
 	id := fmt.Sprint(changesWindows.next)
 	changesWindows.specs[id] = spec
+	sp := changesWindows.spare
+	var w *application.WebviewWindow
+	if sp != nil && sp.ready > 0 && sp.w != nil {
+		changesWindows.spare = nil
+		*sp.id = id
+		w = sp.w
+		changesWindows.wins[id] = w
+		sp.assign <- id
+	}
 	changesWindows.Unlock()
 
-	title := spec.Title
-	if base := filepath.Base(spec.Root); base != "" && base != "." {
-		title += " — " + base
-	}
-	w := application.Get().Window.NewWithOptions(application.WebviewWindowOptions{
-		Name:             "changes:" + id,
-		Title:            title,
-		Width:            1280,
-		Height:           820,
-		MinWidth:         640,
-		MinHeight:        400,
-		BackgroundColour: application.NewRGB(30, 31, 34),
-		URL:              "/?view=changes&id=" + id,
-	})
-	w.RegisterHook(events.Common.WindowClosing, func(*application.WindowEvent) {
+	if w != nil {
+		w.SetTitle(changesTitle(spec))
+		w.Show()
+	} else {
+		idp := id
+		w = newChangesWindow("changes:"+id, changesTitle(spec), "/?view=changes&id="+id, false, &idp)
 		changesWindows.Lock()
-		delete(changesWindows.specs, id)
+		changesWindows.wins[id] = w
 		changesWindows.Unlock()
-	})
+	}
 	w.Focus()
+
+	// Load the next spare while the user looks at this one.
+	go func() {
+		time.Sleep(time.Second)
+		prepareSpare()
+	}()
+}
+
+// DockChangesWindow moves a changes window into the main window: the main
+// window shows the same changes in a dialog, with path selected, and the
+// changes window closes.
+func (s *WindowService) DockChangesWindow(id, path string) {
+	changesWindows.Lock()
+	spec, ok := changesWindows.specs[id]
+	w := changesWindows.wins[id]
+	changesWindows.Unlock()
+	if !ok {
+		return
+	}
+	spec.Initial = path
+	showMain()
+	emit(EventShowChanges, spec)
+	if w != nil {
+		w.Close()
+	}
 }
 
 // ChangesWindowSpec returns what a changes window shows, nil once it is closed.
@@ -110,7 +251,9 @@ func showMain() {
 		w.UnMinimise()
 		w.Focus()
 	}
-	app.Show()
+	// App.Show calls AppKit directly (unlike window methods, it doesn't hop to
+	// the main thread); from a binding call's goroutine that traps.
+	application.InvokeAsync(app.Show)
 }
 
 func openCommitDialog(root string) *application.WebviewWindow {

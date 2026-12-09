@@ -24,6 +24,11 @@ export const AskpassPrompt = "askpass:prompt";
 export const AutofetchFailed = "autofetch:failed";
 
 /**
+ * Name of the custom event "changes:show".
+ */
+export const ChangesShow = "changes:show";
+
+/**
  * Name of the custom event "console:commands".
  */
 export const ConsoleCommands = "console:commands";

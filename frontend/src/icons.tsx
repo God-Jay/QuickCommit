@@ -10,6 +10,10 @@ const svg = (size: number, children: React.ReactNode) => (
 export const Chevron = ({ size = 12 }: P) => svg(size, <path d="M6 4l4 4-4 4" />);
 export const ChevronDown = ({ size = 12 }: P) => svg(size, <path d="M4 6l4 4 4-4" />);
 export const Minimize = ({ size = 14 }: P) => svg(size, <path d="M3.5 8h9" />);
+/** Open in Separate Window: a window with an arrow out of it. */
+export const SeparateWindow = ({ size = 14 }: P) => svg(size, <><path d="M8.5 2.5h-5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-5" /><path d="M10 2.5h3.5V6" /><path d="M13.5 2.5L8 8" /></>);
+/** Open in Main Window: a window with a docked panel. */
+export const DockWindow = ({ size = 14 }: P) => svg(size, <><rect x="2.5" y="2.5" width="11" height="11" rx="1" /><path d="M2.5 9.5h11" /></>);
 export const Refresh = ({ size = 14 }: P) => svg(size, <><path d="M13 8a5 5 0 1 1-1.5-3.6" /><path d="M13 2.5v3h-3" /></>);
 // Expand All / Collapse All as in IntelliJ: chevrons pointing apart / together.
 export const ExpandAll = ({ size = 14 }: P) => svg(size, <><path d="M5 6l3-3 3 3" /><path d="M5 10l3 3 3-3" /></>);

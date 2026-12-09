@@ -22,7 +22,17 @@ export function ChangesWindowSpec(id: string): $CancellablePromise<$models.Chang
 }
 
 /**
- * OpenChangesWindow shows changed files and their diffs in a window of its own.
+ * DockChangesWindow moves a changes window into the main window: the main
+ * window shows the same changes in a dialog, with path selected, and the
+ * changes window closes.
+ */
+export function DockChangesWindow(id: string, path: string): $CancellablePromise<void> {
+    return $Call.ByID(2748380971, id, path);
+}
+
+/**
+ * OpenChangesWindow shows changed files and their diffs in a window of its
+ * own: the spare one if it is loaded, else a new one.
  */
 export function OpenChangesWindow(spec: $models.ChangesSpec): $CancellablePromise<void> {
     return $Call.ByID(1135895502, spec);
@@ -37,6 +47,14 @@ export function OpenCommitDialog(root: string): $CancellablePromise<void> {
 }
 
 /**
+ * PrepareChangesWindow loads the hidden spare changes window, if there is
+ * none, so that the next changes open without delay.
+ */
+export function PrepareChangesWindow(): $CancellablePromise<void> {
+    return $Call.ByID(2503321825);
+}
+
+/**
  * Quit exits the app (from the menu bar panel).
  */
 export function Quit(): $CancellablePromise<void> {
@@ -48,4 +66,12 @@ export function Quit(): $CancellablePromise<void> {
  */
 export function ShowProject(root: string): $CancellablePromise<void> {
     return $Call.ByID(355526461, root);
+}
+
+/**
+ * WaitForChanges is called by the spare window once loaded: it returns the
+ * changes id to show when the window is given some, or "" if it closes first.
+ */
+export function WaitForChanges(token: string): $CancellablePromise<string> {
+    return $Call.ByID(430113372, token);
 }

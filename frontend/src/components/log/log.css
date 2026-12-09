@@ -490,8 +490,8 @@
 
 .lg-changes-diff .revision-diff { flex: 1; min-height: 0; }
 /* A changes window (ChangesWindow): the whole window. */
-.lg-changes-window { height: 100vh; }
-.lg-changes-window .lg-changes-files { border-right: none; }
+.lg-changes-window { height: 100vh; display: flex; }
+.lg-changes-files:has(+ .splitter) { border-right: none; }
 .lg-changes-path { font: 12px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .lg-repo-search { margin: 6px; height: 26px; }

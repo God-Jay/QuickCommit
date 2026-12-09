@@ -7,7 +7,7 @@ import { hotkeyLabel } from "../../hotkeys";
 import { CollapseAll, ExpandAll } from "../../icons";
 import { showContextMenu } from "../../ui/ContextMenu";
 import { errorMessage } from "../../util";
-import { openChangesWindow } from "./ChangesWindow";
+import { openChanges, prepareChangesWindow } from "./ChangesWindow";
 import { COLLAPSE_ALL_KEY, EXPAND_ALL_KEY, FileTree, folderIds } from "./FileTree";
 import { RefLabel } from "./LogTable";
 import { copyText, shortHash } from "./model";
@@ -97,6 +97,8 @@ function CommitDetails({ root, hash, dark, onShowCommit }: { root: string; hash:
   const [contained, setContained] = useState<{ branches: string[]; tags: string[] } | null>(null);
   const [containedErr, setContainedErr] = useState<string | null>(null);
   const tree = useTreeControl(d?.files);
+  // A commit is shown: its files may be opened next, so have a changes window ready.
+  useEffect(() => prepareChangesWindow(true), []);
 
   useEffect(() => {
     let stale = false;
@@ -122,7 +124,7 @@ function CommitDetails({ root, hash, dark, onShowCommit }: { root: string; hash:
   if (!d || d.hash !== hash) return <Message text="Loading…" />;
   const parent = d.parents?.[0] ?? "";
   const open = (f: CommitFileChange) =>
-    openChangesWindow({ root, title: `${shortHash(d.hash)} ${firstLineOf(d.message)}`, files: d.files ?? [], from: parent, to: d.hash, initial: f.path });
+    openChanges({ root, title: `${shortHash(d.hash)} ${firstLineOf(d.message)}`, files: d.files ?? [], from: parent, to: d.hash, initial: f.path });
   const sameCommitter = d.committer === d.author && d.committerEmail === d.authorEmail;
 
   return (
@@ -212,7 +214,7 @@ function Comparison({ root, newer, older, dark }: { root: string; newer: LogRow;
     };
   }, [root, from, to]);
   const title = `Changes between ${shortHash(from)} and ${shortHash(to)}`;
-  const open = (f: CommitFileChange) => files && openChangesWindow({ root, title, files, from, to, initial: f.path });
+  const open = (f: CommitFileChange) => files && openChanges({ root, title, files, from, to, initial: f.path });
   return (
     <div className="lg-details">
       <Header tree={files ? tree : undefined}>

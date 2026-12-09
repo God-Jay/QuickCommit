@@ -21,7 +21,7 @@ function Root() {
   let content;
   if (view === "commit" && root) content = <CommitDialog root={root} dark={dark} />;
   else if (view === "tray") content = <TrayPanel />;
-  else if (view === "changes") content = <ChangesWindow id={params.get("id") ?? ""} dark={dark} />;
+  else if (view === "changes") content = <ChangesWindow id={params.get("id") ?? ""} spare={params.get("spare") ?? ""} dark={dark} />;
   else content = <MainApp dark={dark} />;
   return (
     <>

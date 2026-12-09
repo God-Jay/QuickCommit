@@ -7,7 +7,7 @@ import type { MenuItem } from "../../ui/ContextMenu";
 import { Dialog, openDialog } from "../../ui/Dialog";
 import { notify, notifyError } from "../../ui/toast";
 import { WORKTREE } from "../RevisionDiff";
-import { openChangesWindow } from "./ChangesWindow";
+import { openChanges } from "./ChangesWindow";
 import type { SelectedRow } from "./DetailsPane";
 import { copyText, shortHash } from "./model";
 import { openRebaseDialog } from "./RebaseDialog";
@@ -146,7 +146,7 @@ async function compareWithLocal(ctx: OpContext, r: SelectedRow) {
     notify({ kind: "info", title: "No differences", message: `The working tree matches ${shortHash(hash)}.` });
     return;
   }
-  openChangesWindow({ root: ctx.root, title: `Changes between ${shortHash(hash)} and local`, files, from: hash, to: WORKTREE });
+  openChanges({ root: ctx.root, title: `Changes between ${shortHash(hash)} and local`, files, from: hash, to: WORKTREE });
 }
 
 async function createPatch(ctx: OpContext) {
