@@ -7,7 +7,7 @@ import { hotkeyLabel } from "../../hotkeys";
 import { CollapseAll, ExpandAll } from "../../icons";
 import { showContextMenu } from "../../ui/ContextMenu";
 import { errorMessage } from "../../util";
-import { openChangesDialog } from "./ChangesDialog";
+import { openChangesWindow } from "./ChangesWindow";
 import { COLLAPSE_ALL_KEY, EXPAND_ALL_KEY, FileTree, folderIds } from "./FileTree";
 import { RefLabel } from "./LogTable";
 import { copyText, shortHash } from "./model";
@@ -122,7 +122,7 @@ function CommitDetails({ root, hash, dark, onShowCommit }: { root: string; hash:
   if (!d || d.hash !== hash) return <Message text="Loading…" />;
   const parent = d.parents?.[0] ?? "";
   const open = (f: CommitFileChange) =>
-    openChangesDialog({ root, title: `${shortHash(d.hash)} ${firstLineOf(d.message)}`, files: d.files ?? [], from: parent, to: d.hash, dark, initial: f.path });
+    openChangesWindow({ root, title: `${shortHash(d.hash)} ${firstLineOf(d.message)}`, files: d.files ?? [], from: parent, to: d.hash, initial: f.path });
   const sameCommitter = d.committer === d.author && d.committerEmail === d.authorEmail;
 
   return (
@@ -132,7 +132,7 @@ function CommitDetails({ root, hash, dark, onShowCommit }: { root: string; hash:
         {(d.parents?.length ?? 0) > 1 && <span className="muted"> · compared with the first parent</span>}
       </Header>
       <div className="lg-details-files">
-        <FileTree files={d.files ?? []} collapsed={tree.collapsed} onCollapsedChange={tree.setCollapsed} selected={selected} onSelect={(f) => setSelected(f.path)} onOpen={open} openOnClick onContextMenu={(f, e) => fileMenu(root, f, () => open(f), e)} />
+        <FileTree files={d.files ?? []} collapsed={tree.collapsed} onCollapsedChange={tree.setCollapsed} selected={selected} onSelect={(f) => setSelected(f.path)} onOpen={open} onContextMenu={(f, e) => fileMenu(root, f, () => open(f), e)} />
       </div>
       <div className="lg-details-info selectable">
         <pre className="lg-message">{d.message}</pre>
@@ -197,6 +197,7 @@ function Comparison({ root, newer, older, dark }: { root: string; newer: LogRow;
   const [files, setFiles] = useState<CommitFileChange[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const tree = useTreeControl(files);
+  const [selected, setSelected] = useState<string | null>(null);
   const from = older.commit.hash;
   const to = newer.commit.hash;
   useEffect(() => {
@@ -211,7 +212,7 @@ function Comparison({ root, newer, older, dark }: { root: string; newer: LogRow;
     };
   }, [root, from, to]);
   const title = `Changes between ${shortHash(from)} and ${shortHash(to)}`;
-  const open = (f: CommitFileChange) => files && openChangesDialog({ root, title, files, from, to, dark, initial: f.path });
+  const open = (f: CommitFileChange) => files && openChangesWindow({ root, title, files, from, to, initial: f.path });
   return (
     <div className="lg-details">
       <Header tree={files ? tree : undefined}>
@@ -222,7 +223,7 @@ function Comparison({ root, newer, older, dark }: { root: string; newer: LogRow;
         {error ? (
           <div className="lg-empty error-text">{error}</div>
         ) : files ? (
-          <FileTree files={files} collapsed={tree.collapsed} onCollapsedChange={tree.setCollapsed} onOpen={open} onContextMenu={(f, e) => fileMenu(root, f, () => open(f), e)} />
+          <FileTree files={files} collapsed={tree.collapsed} onCollapsedChange={tree.setCollapsed} selected={selected} onSelect={(f) => setSelected(f.path)} onOpen={open} onContextMenu={(f, e) => fileMenu(root, f, () => open(f), e)} />
         ) : (
           <div className="lg-empty muted">Loading…</div>
         )}

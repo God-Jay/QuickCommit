@@ -10,6 +10,24 @@
 // @ts-ignore: Unused imports
 import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
 
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as $models from "./models.js";
+
+/**
+ * ChangesWindowSpec returns what a changes window shows, nil once it is closed.
+ */
+export function ChangesWindowSpec(id: string): $CancellablePromise<$models.ChangesSpec | null> {
+    return $Call.ByID(3235922701, id);
+}
+
+/**
+ * OpenChangesWindow shows changed files and their diffs in a window of its own.
+ */
+export function OpenChangesWindow(spec: $models.ChangesSpec): $CancellablePromise<void> {
+    return $Call.ByID(1135895502, spec);
+}
+
 /**
  * OpenCommitDialog shows the modal-style commit window for a project
  * (⌘K), reusing it if one is already open.

@@ -1,11 +1,15 @@
 package main
 
 import (
+	"fmt"
 	"net/url"
 	"path/filepath"
+	"sync"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
+
+	"quickcommit/internal/git"
 )
 
 const (
@@ -34,6 +38,64 @@ func (s *WindowService) ShowProject(root string) {
 	if w, ok := application.Get().Window.GetByName(trayWindowName); ok {
 		w.Hide()
 	}
+}
+
+// ChangesSpec is what a changes window shows: the changed files between two
+// revisions and the diff of the selected one.
+type ChangesSpec struct {
+	Root    string                 `json:"root"`
+	Title   string                 `json:"title"`
+	Files   []git.CommitFileChange `json:"files"`
+	From    string                 `json:"from"`    // left revision; "" for a root commit
+	To      string                 `json:"to"`      // right revision, or WORKTREE
+	Initial string                 `json:"initial"` // file selected first
+}
+
+var changesWindows = struct {
+	sync.Mutex
+	next  int
+	specs map[string]ChangesSpec
+}{specs: map[string]ChangesSpec{}}
+
+// OpenChangesWindow shows changed files and their diffs in a window of its own.
+func (s *WindowService) OpenChangesWindow(spec ChangesSpec) {
+	changesWindows.Lock()
+	changesWindows.next++
+	id := fmt.Sprint(changesWindows.next)
+	changesWindows.specs[id] = spec
+	changesWindows.Unlock()
+
+	title := spec.Title
+	if base := filepath.Base(spec.Root); base != "" && base != "." {
+		title += " — " + base
+	}
+	w := application.Get().Window.NewWithOptions(application.WebviewWindowOptions{
+		Name:             "changes:" + id,
+		Title:            title,
+		Width:            1280,
+		Height:           820,
+		MinWidth:         640,
+		MinHeight:        400,
+		BackgroundColour: application.NewRGB(30, 31, 34),
+		URL:              "/?view=changes&id=" + id,
+	})
+	w.RegisterHook(events.Common.WindowClosing, func(*application.WindowEvent) {
+		changesWindows.Lock()
+		delete(changesWindows.specs, id)
+		changesWindows.Unlock()
+	})
+	w.Focus()
+}
+
+// ChangesWindowSpec returns what a changes window shows, nil once it is closed.
+func (s *WindowService) ChangesWindowSpec(id string) *ChangesSpec {
+	changesWindows.Lock()
+	defer changesWindows.Unlock()
+	spec, ok := changesWindows.specs[id]
+	if !ok {
+		return nil
+	}
+	return &spec
 }
 
 // Quit exits the app (from the menu bar panel).

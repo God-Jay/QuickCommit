@@ -34,6 +34,7 @@ export type {
     AuthPrompt,
     AuthPromptDone,
     AutoFetchFailure,
+    ChangesSpec,
     CheckoutOutcome,
     ConflictList,
     DeleteOutcome,

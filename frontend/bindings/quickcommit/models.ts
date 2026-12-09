@@ -48,6 +48,31 @@ export interface AutoFetchFailure {
 }
 
 /**
+ * ChangesSpec is what a changes window shows: the changed files between two
+ * revisions and the diff of the selected one.
+ */
+export interface ChangesSpec {
+    "root": string;
+    "title": string;
+    "files": git$0.CommitFileChange[] | null;
+
+    /**
+     * left revision; "" for a root commit
+     */
+    "from": string;
+
+    /**
+     * right revision, or WORKTREE
+     */
+    "to": string;
+
+    /**
+     * file selected first
+     */
+    "initial": string;
+}
+
+/**
  * CheckoutOutcome reports a checkout or new-branch operation.
  */
 export interface CheckoutOutcome {

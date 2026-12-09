@@ -7,12 +7,16 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  padding-top: var(--titlebar);
   background: rgba(0, 0, 0, 0.35);
 }
+/* The main window's own title bar on macOS (traffic lights, project tabs). */
+:root { --titlebar: 0px; }
+html.mac[data-view="main"] { --titlebar: 38px; }
 
 .dialog {
   max-width: calc(100vw - 48px);
-  max-height: calc(100vh - 48px);
+  max-height: calc(100vh - 48px - var(--titlebar));
   display: flex;
   flex-direction: column;
   background: var(--panel);
@@ -24,7 +28,7 @@
 
 .dialog.large {
   width: calc(100vw - 48px);
-  height: calc(100vh - 48px);
+  height: calc(100vh - 48px - var(--titlebar));
 }
 
 .dialog-header {
