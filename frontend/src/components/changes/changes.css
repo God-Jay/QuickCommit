@@ -1,57 +1,58 @@
 /* Local changes: diff gutter checkboxes, changelists, shelf, commit options. */
 
-/* ---- diff gutter ---- */
-
+/* ---- diff gutter ----
+   As in GoLand: a hunk's checkbox sits right of the new line numbers (the
+   line-decorations column), its rollback arrow » on the HEAD side. Line
+   checkboxes share the checkbox column and show on hover, or always while
+   their hunk is partly included. */
 .monaco-editor .qc-glyph {
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
 }
-
-.monaco-editor .qc-hunk-check::before {
+.monaco-editor .qc-hunk-box,
+.monaco-editor .qc-line-check {
+  cursor: pointer;
+}
+.monaco-editor .qc-hunk-box::before {
   content: "";
+  position: absolute;
+  left: 4px;
+  top: 50%;
   box-sizing: border-box;
-  width: 12px;
-  height: 12px;
+  width: 13px;
+  height: 13px;
+  margin-top: -6.5px;
   border: 1px solid var(--muted);
   border-radius: 3px;
   background: var(--input-bg);
 }
-
-.monaco-editor .qc-hunk-check.qc-checked::before {
+.monaco-editor .qc-hunk-box.qc-checked::before {
   border-color: var(--accent);
-  background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2l2.3 2.3 4.7-5' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 10px no-repeat;
+  background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2l2.3 2.3 4.7-5' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 11px no-repeat;
 }
-
-.monaco-editor .qc-hunk-check.qc-mixed::before {
+.monaco-editor .qc-hunk-box.qc-mixed::before {
   border-color: var(--accent);
-  background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 6h6' stroke='white' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") center / 10px no-repeat;
+  background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 6h6' stroke='white' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") center / 11px no-repeat;
 }
-
 .monaco-editor .qc-hunk-rollback::before {
   content: "";
-  width: 12px;
-  height: 12px;
-  opacity: 0.55;
+  width: 14px;
+  height: 14px;
+  opacity: 0.6;
   background-color: var(--muted);
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5.5 3.5L2.5 6.5l3 3' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M3 6.5h6.5a4 4 0 010 8H7' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") center / 12px no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5.5 3.5L2.5 6.5l3 3' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M3 6.5h6.5a4 4 0 010 8H7' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") center / 12px no-repeat;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 4l4 4-4 4M8.5 4l4 4-4 4' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 14px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 4l4 4-4 4M8.5 4l4 4-4 4' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 14px no-repeat;
 }
-
 .monaco-editor .qc-hunk-rollback:hover::before {
   opacity: 1;
   background-color: var(--text);
 }
-
-.monaco-editor .qc-line-check {
-  cursor: pointer;
-}
-
 .monaco-editor .qc-line-check::before {
   content: "";
   position: absolute;
-  left: 4px;
+  left: 6px;
   top: 50%;
   box-sizing: border-box;
   width: 9px;
@@ -59,19 +60,14 @@
   margin-top: -4.5px;
   border: 1px solid var(--muted);
   border-radius: 2px;
-  opacity: 0.7;
+  opacity: 0;
 }
-
 .monaco-editor .qc-line-check.qc-checked::before {
   border-color: var(--accent);
   background: var(--accent);
-  opacity: 0.85;
 }
-
-.monaco-editor .qc-line-check:hover::before {
-  opacity: 1;
-}
-
+.monaco-editor .qc-line-check.qc-show::before { opacity: 0.8; }
+.monaco-editor .qc-line-check:hover::before { opacity: 1; }
 .monaco-editor .qc-excluded {
   opacity: 0.45;
 }

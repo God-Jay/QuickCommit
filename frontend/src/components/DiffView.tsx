@@ -4,7 +4,7 @@ import type { Change, DiffContent, FileHunks, FileSelection, Hunk } from "../../
 import { languageFor, monaco } from "../monaco";
 import { ArrowDown, ArrowUp } from "../icons";
 import { errorMessage, usePersistentState } from "../util";
-import { hunkAnchor, hunkRange, hunkState, hunksSelection, lineIncluded, linesSelection, setHunk, setLines, type Inclusion } from "./changes/selection";
+import { hunkAnchor, hunkOldAnchor, hunkRange, hunkState, hunksSelection, lineIncluded, linesSelection, setHunk, setLines, type Inclusion } from "./changes/selection";
 import "./changes/changes.css";
 
 export interface DiffViewHandle {
@@ -47,8 +47,9 @@ const { GUTTER_GLYPH_MARGIN, GUTTER_LINE_DECORATIONS } = monaco.editor.MouseTarg
 
 /**
  * Side-by-side or unified diff of one file: HEAD on the left, working tree on
- * the right. With an inclusion it shows a checkbox per hunk in the gutter and
- * one per changed line next to the line numbers, plus a rollback button per hunk.
+ * the right. With an inclusion it shows, as GoLand does, a checkbox per hunk
+ * right of the new line numbers (and, on hover, one per changed line), and a
+ * rollback arrow per hunk on the HEAD side.
  */
 export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView(props, ref) {
   const { root, change, version, dark, inclusion } = props;
@@ -60,11 +61,13 @@ export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView(prop
   const [collapseUnchanged, setCollapseUnchanged] = usePersistentState("qc.diff.collapseUnchanged", false);
 
   // Monaco handlers are registered once; they read the current state from here.
-  const live = useRef({ props, hunks: null as FileHunks | null, text: false });
+  const live = useRef({ props, hunks: null as FileHunks | null, text: false, sideBySide: true });
   live.current.props = props;
   live.current.hunks = load.kind === "ready" ? load.hunks : null;
   live.current.text = load.kind === "ready" && !load.diff.binary && !load.diff.tooLarge && !load.diff.submodule;
+  live.current.sideBySide = sideBySide;
   const pendingJump = useRef<"first" | "last">("first");
+  const decos = useRef<{ mod?: monaco.editor.IEditorDecorationsCollection; orig?: monaco.editor.IEditorDecorationsCollection }>({});
 
   const anchors = (): number[] => {
     const e = editor.current;
@@ -115,13 +118,16 @@ export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView(prop
       renderMarginRevertIcon: false,
       renderIndicators: false,
       glyphMargin: true,
-      lineDecorationsWidth: 16,
+      lineDecorationsWidth: 22,
       useInlineViewWhenSpaceIsLimited: false,
       diffAlgorithm: "advanced",
     });
     editor.current = e;
     const mod = e.getModifiedEditor();
     const orig = e.getOriginalEditor();
+    // Collections belong to this editor: effects can run twice (React
+    // StrictMode), and a collection of a disposed editor draws nothing.
+    decos.current = { mod: mod.createDecorationsCollection(), orig: orig.createDecorationsCollection() };
 
     const findLine = (side: "+" | "-", line: number): [Hunk, number] | null => {
       for (const h of live.current.hunks?.hunks ?? []) {
@@ -159,15 +165,23 @@ export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView(prop
         if (!line) return;
         const { props: p, hunks: fh } = live.current;
         if (!fh || !fh.selectable) return;
-        if (t.type === GUTTER_GLYPH_MARGIN && side === "+") {
-          const h = (fh.hunks ?? []).find((x) => hunkAnchor(x) === line);
+        const hunks = fh.hunks ?? [];
+        // As in GoLand: a hunk's checkbox sits right of the new line numbers,
+        // its rollback arrow on the HEAD side (left of the line numbers in the
+        // unified view), so the two are never next to each other.
+        if (t.type === GUTTER_GLYPH_MARGIN) {
+          const unified = !live.current.sideBySide;
+          const h = side === "-" ? hunks.find((x) => hunkOldAnchor(x) === line) : unified ? hunks.find((x) => hunkAnchor(x) === line) : undefined;
           if (!h) return;
-          const el = t.element as HTMLElement | null;
-          const rollback = el?.classList.contains("qc-hunk-rollback") || (!el?.classList.contains("qc-hunk-check") && t.detail.glyphMarginLane === monaco.editor.GlyphMarginLane.Right);
-          if (rollback) p.onRollback?.(fh.path, hunksSelection(fh, [h]), `the change at ${hunkRange(h)}`);
-          else if (p.inclusion && p.onInclusionChange) p.onInclusionChange(fh.path, fh, setHunk(fh, p.inclusion, h, hunkState(h, p.inclusion) !== "checked"));
+          p.onRollback?.(fh.path, hunksSelection(fh, [h]), `the change at ${hunkRange(h)}`);
           ev.event.preventDefault();
         } else if (t.type === GUTTER_LINE_DECORATIONS) {
+          const h = side === "+" ? hunks.find((x) => hunkAnchor(x) === line) : undefined;
+          if (h) {
+            if (p.inclusion && p.onInclusionChange) p.onInclusionChange(fh.path, fh, setHunk(fh, p.inclusion, h, hunkState(h, p.inclusion) !== "checked"));
+            ev.event.preventDefault();
+            return;
+          }
           const hit = findLine(side, line);
           if (hit) {
             toggleLines([hit]);
@@ -207,6 +221,7 @@ export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView(prop
 
     return () => {
       subs.forEach((s) => s.dispose());
+      decos.current = {};
       const model = e.getModel();
       e.dispose();
       model?.original.dispose();
@@ -278,14 +293,12 @@ export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView(prop
   }, [load]);
 
   // Checkboxes, rollback buttons and dimmed excluded lines.
-  const decos = useRef<{ mod?: monaco.editor.IEditorDecorationsCollection; orig?: monaco.editor.IEditorDecorationsCollection }>({});
   useEffect(() => {
     const e = editor.current;
-    if (!e) return;
+    const { mod: modDecos, orig: origDecos } = decos.current;
+    if (!e || !modDecos || !origDecos) return;
     const mod = e.getModifiedEditor();
     const orig = e.getOriginalEditor();
-    decos.current.mod ??= mod.createDecorationsCollection();
-    decos.current.orig ??= orig.createDecorationsCollection();
     const modList: monaco.editor.IModelDeltaDecoration[] = [];
     const origList: monaco.editor.IModelDeltaDecoration[] = [];
     const fh = load.kind === "ready" ? load.hunks : null;
@@ -299,24 +312,26 @@ export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView(prop
       for (const h of fh.hunks ?? []) {
         const anchor = hunkAnchor(h);
         if (anchor > modModel.getLineCount()) continue;
+        const st = checkable ? hunkState(h, inclusion!) : "checked";
         if (checkable) {
-          const st = hunkState(h, inclusion!);
+          // The hunk's checkbox, right of the new line numbers (GoLand's place).
           modList.push({
             range: point(anchor),
             options: {
-              glyphMarginClassName: `qc-glyph qc-hunk-check qc-${st}`,
-              glyphMarginHoverMessage: { value: st === "checked" ? "Exclude this change from the commit" : "Include this change in the commit" },
-              glyphMargin: { position: monaco.editor.GlyphMarginLane.Left },
+              linesDecorationsClassName: `qc-hunk-box qc-${st}`,
+              linesDecorationsTooltip: st === "checked" ? "Exclude this change from the commit" : "Include this change in the commit",
             },
           });
         }
         if (props.onRollback) {
-          modList.push({
-            range: point(anchor),
+          // Its rollback arrow: on the HEAD side, or left of the line numbers when unified.
+          const oldAnchor = hunkOldAnchor(h);
+          const [list, line] = sideBySide && oldAnchor <= origModel.getLineCount() ? [origList, oldAnchor] : [modList, anchor];
+          list.push({
+            range: point(line),
             options: {
               glyphMarginClassName: "qc-glyph qc-hunk-rollback",
               glyphMarginHoverMessage: { value: "Rollback this change" },
-              glyphMargin: { position: monaco.editor.GlyphMarginLane.Right },
             },
           });
         }
@@ -325,20 +340,23 @@ export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView(prop
           const on = lineIncluded(h, i, inclusion!);
           const [list, m, line] = l.kind === "+" ? [modList, modModel, l.newLine] : [origList, origModel, l.oldLine];
           if (line < 1 || line > m.getLineCount()) return;
+          // Line checkboxes share the column with the hunk's: none on its line.
+          // They show on hover, and always while the hunk is partly included.
+          const box = !(l.kind === "+" && line === anchor);
           list.push({
             range: whole(m, line),
             options: {
-              linesDecorationsClassName: `qc-line-check ${on ? "qc-checked" : "qc-unchecked"}`,
-              linesDecorationsTooltip: on ? "Exclude this line from the commit" : "Include this line in the commit",
+              linesDecorationsClassName: box ? `qc-line-check ${on ? "qc-checked" : "qc-unchecked"} ${st === "mixed" ? "qc-show" : ""}` : undefined,
+              linesDecorationsTooltip: box ? (on ? "Exclude this line from the commit" : "Include this line in the commit") : undefined,
               inlineClassName: on ? undefined : "qc-excluded",
             },
           });
         });
       }
     }
-    decos.current.mod.set(modList);
-    decos.current.orig.set(origList);
-  }, [load, inclusion, props.onInclusionChange, props.onRollback]);
+    modDecos.set(modList);
+    origDecos.set(origList);
+  }, [load, inclusion, props.onInclusionChange, props.onRollback, sideBySide]);
 
   const showEditor = load.kind === "ready" && !load.diff.binary && !load.diff.tooLarge && !load.diff.submodule;
   let placeholder = "";

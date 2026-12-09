@@ -99,6 +99,16 @@ export function hunkAnchor(h: Hunk): number {
   return Math.max(1, h.newStart);
 }
 
+/**
+ * Line of a hunk in the HEAD version, where its rollback arrow sits in the
+ * side-by-side view: the first removed line, or the line the additions follow.
+ */
+export function hunkOldAnchor(h: Hunk): number {
+  const removed = h.lines?.find((l) => l.kind === "-");
+  if (removed) return removed.oldLine;
+  return Math.max(1, h.oldStart);
+}
+
 /** Human description of where a hunk is: "lines 12–14". */
 export function hunkRange(h: Hunk): string {
   const start = h.newLines > 0 ? h.newStart : h.oldStart;
