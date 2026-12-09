@@ -2,17 +2,26 @@ import { useCallback, useEffect, useState } from "react";
 import { Window } from "@wailsio/runtime";
 import { ProjectService } from "../../bindings/quickcommit";
 import { useOpenProjectEvent, useProjects } from "../api";
+import type { ProjectSummary } from "../../bindings/quickcommit";
 import { registerAction } from "../actions";
-import { Close, Home as HomeIcon } from "../icons";
+import { useHotkey } from "../hotkeys";
+import { Close, Home as HomeIcon, Plus } from "../icons";
+import { showContextMenu, type MenuItem } from "../ui/ContextMenu";
+import { isMac } from "../util";
 import { Home } from "./Home";
 import { ProjectView } from "./ProjectView";
 
-/** The main window: a Home tab with project cards, then one tab per open project. */
+/**
+ * The main window: the Projects page and the open projects. The top bar (in
+ * the title bar, next to the traffic lights) holds the project tabs, then the
+ * active project's branch and actions, as in GoLand's main toolbar.
+ */
 export function MainApp({ dark }: { dark: boolean }) {
   const { projects, reload } = useProjects();
   const [tabs, setTabs] = useState<string[]>([]);
   const [active, setActive] = useState(""); // "" is Home
   const [restored, setRestored] = useState(false);
+  const [barSlot, setBarSlot] = useState<HTMLElement | null>(null);
 
   // Restore the tabs from the last run.
   useEffect(() => {
@@ -63,41 +72,10 @@ export function MainApp({ dark }: { dark: boolean }) {
 
   return (
     <div className="main-app">
-      <nav className="tab-bar" role="tablist">
-        <button role="tab" aria-selected={active === ""} className={`tab home-tab ${active === "" ? "active" : ""}`} onClick={() => setActive("")} title="Projects">
-          <HomeIcon />
-          <span>Projects</span>
-        </button>
-        {tabs.map((root) => {
-          const p = byRoot.get(root);
-          if (!p) return null;
-          const dirty = p.changes + p.untracked + p.conflicts > 0;
-          return (
-            <div
-              key={root}
-              role="tab"
-              aria-selected={active === root}
-              className={`tab ${active === root ? "active" : ""}`}
-              onClick={() => setActive(root)}
-              onAuxClick={(e) => e.button === 1 && closeTab(root)}
-              title={root}
-            >
-              <span className="tab-name">{p.name}</span>
-              {dirty && <span className="tab-dot" title="Has local changes" />}
-              <button
-                className="tab-close"
-                title="Close tab"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  closeTab(root);
-                }}
-              >
-                <Close size={10} />
-              </button>
-            </div>
-          );
-        })}
-      </nav>
+      <header className={`title-bar ${isMac ? "mac" : ""}`}>
+        <ProjectTabs projects={projects ?? []} open={tabs} active={active} onSwitch={setActive} onOpen={openTab} onClose={closeTab} />
+        <div className="title-bar-slot" ref={setBarSlot} />
+      </header>
 
       <div className="tab-content">
         <div className="tab-panel" hidden={active !== ""}>
@@ -109,11 +87,99 @@ export function MainApp({ dark }: { dark: boolean }) {
           if (!p) return null;
           return (
             <div key={root} className="tab-panel" hidden={active !== root}>
-              <ProjectView project={p} active={active === root} dark={dark} />
+              <ProjectView project={p} active={active === root} dark={dark} barSlot={barSlot} />
             </div>
           );
         })}
       </div>
     </div>
+  );
+}
+
+/** The first letter of a project in a coloured square, as in GoLand's project widget. */
+function ProjectBadge({ name }: { name: string }) {
+  let h = 0;
+  for (const c of name) h = (h * 31 + c.charCodeAt(0)) | 0;
+  return (
+    <span className="project-badge" style={{ background: `hsl(${Math.abs(h) % 360} 55% 52%)` }} aria-hidden="true">
+      {name.slice(0, 1).toUpperCase()}
+    </span>
+  );
+}
+
+/**
+ * The open projects as tabs in the top bar, one click (or Ctrl+Tab) apart,
+ * with Projects (Home) first and "+" to open another project.
+ */
+function ProjectTabs({
+  projects,
+  open,
+  active,
+  onSwitch,
+  onOpen,
+  onClose,
+}: {
+  projects: ProjectSummary[];
+  open: string[];
+  active: string;
+  onSwitch: (root: string) => void;
+  onOpen: (root: string) => void;
+  onClose: (root: string) => void;
+}) {
+  const byRoot = new Map(projects.map((p) => [p.root, p]));
+  const shown = open.filter((r) => byRoot.has(r));
+  const others = projects.filter((p) => !open.includes(p.root));
+  // Ctrl+Tab / Ctrl+Shift+Tab: next / previous project (Projects counts as one).
+  const cycle = (step: number) => {
+    const all = ["", ...shown];
+    onSwitch(all[(all.indexOf(active) + step + all.length) % all.length]);
+  };
+  useHotkey("ctrl+tab", () => cycle(1));
+  useHotkey("ctrl+shift+tab", () => cycle(-1));
+  const more = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    showContextMenu({ clientX: r.left, clientY: r.bottom + 4 }, [
+      ...others.map((p): MenuItem => ({ label: p.name, onClick: () => onOpen(p.root) })),
+      others.length > 0 && { separator: true },
+      { label: "All Projects…", onClick: () => onSwitch("") },
+    ]);
+  };
+  return (
+    <nav className="title-tabs" role="tablist" aria-label="Projects">
+      <button role="tab" aria-selected={active === ""} className={`title-tab home ${active === "" ? "active" : ""}`} onClick={() => onSwitch("")} title="All Projects">
+        <HomeIcon />
+      </button>
+      {shown.map((root) => {
+        const p = byRoot.get(root)!;
+        const dirty = p.changes + p.untracked + p.conflicts > 0;
+        return (
+          <div
+            key={root}
+            role="tab"
+            aria-selected={active === root}
+            className={`title-tab ${active === root ? "active" : ""}`}
+            onMouseDown={(e) => e.button === 0 && onSwitch(root)}
+            onAuxClick={(e) => e.button === 1 && onClose(root)}
+            title={root}
+          >
+            <ProjectBadge name={p.name} />
+            <span className="title-tab-name">{p.name}</span>
+            {dirty && <span className="title-tab-dot" title="Has local changes" />}
+            <button
+              className="title-tab-close"
+              title="Close project"
+              aria-label={`Close ${p.name}`}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={() => onClose(root)}
+            >
+              <Close size={9} />
+            </button>
+          </div>
+        );
+      })}
+      <button className="title-tab add" title="Open project" onClick={more}>
+        <Plus size={12} />
+      </button>
+    </nav>
   );
 }

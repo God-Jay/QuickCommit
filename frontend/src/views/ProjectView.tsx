@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { WindowService, type ProjectSummary } from "../../bindings/quickcommit";
 import { BranchStatus } from "../components/BranchStatus";
 import { registerAction, runAction } from "../actions";
 import { projectBanners, projectBarItems, toolWindows, type ProjectContext, type ToolWindowDef } from "../extensions";
 import { hotkeyLabel, useHotkey } from "../hotkeys";
+import { ChevronDown } from "../icons";
 import { OpsStrip } from "../ui/OpsStrip";
 import { shortPath, STATE_LABEL } from "../format";
 import { usePersistentState } from "../util";
@@ -12,6 +14,8 @@ interface Props {
   project: ProjectSummary;
   active: boolean;
   dark: boolean;
+  /** Where the active project draws its branch and actions: the window's top bar. */
+  barSlot: HTMLElement | null;
 }
 
 /**
@@ -20,7 +24,7 @@ interface Props {
  * and the active bottom tool window (Git: Log) along the bottom. The tool
  * windows themselves come from extensions.tsx.
  */
-export function ProjectView({ project, active, dark }: Props) {
+export function ProjectView({ project, active, dark, barSlot }: Props) {
   const root = project.root;
   const [leftTool, setLeftTool] = usePersistentState<string | null>(`qc.leftTool:${root}`, "commit");
   const [bottomTool, setBottomTool] = usePersistentState<string | null>(`qc.bottomTool:${root}`, "git");
@@ -74,29 +78,33 @@ export function ProjectView({ project, active, dark }: Props) {
     window.addEventListener("mouseup", up);
   };
 
+  // The branch and the project's actions sit in the window's top bar (MainApp), like GoLand's.
+  const bar = (
+    <div className="project-bar">
+      <div className="branch-widget">
+        <button className="branch-button" onClick={() => runAction("branches.popup", root)} title="Branches">
+          <BranchStatus branch={project.branch} />
+          <ChevronDown size={11} />
+        </button>
+      </div>
+      {project.state && <span className="state-badge">{STATE_LABEL[project.state] ?? project.state} in progress</span>}
+      <span className="spacer" />
+      <span className="muted project-path" title={root}>
+        {shortPath(root)}
+      </span>
+      {projectBarItems.map((item) => (
+        <span key={item.id} className="bar-item">
+          {item.render(ctx)}
+        </span>
+      ))}
+      <button onClick={() => WindowService.OpenCommitDialog(root)} title={`Open the commit window (${hotkeyLabel("mod+k")})`}>
+        Commit…
+      </button>
+    </div>
+  );
   return (
     <div className="project-view">
-      <header className="project-bar">
-        <div className="branch-widget">
-          <button className="branch-button" onClick={() => runAction("branches.popup", root)} title="Branches">
-            <BranchStatus branch={project.branch} />
-            <span className="caret">▾</span>
-          </button>
-        </div>
-        {project.state && <span className="state-badge">{STATE_LABEL[project.state] ?? project.state} in progress</span>}
-        <span className="spacer" />
-        <span className="muted project-path" title={root}>
-          {shortPath(root)}
-        </span>
-        {projectBarItems.map((item) => (
-          <span key={item.id} className="bar-item">
-            {item.render(ctx)}
-          </span>
-        ))}
-        <button onClick={() => WindowService.OpenCommitDialog(root)} title={`Open the commit window (${hotkeyLabel("mod+k")})`}>
-          Commit…
-        </button>
-      </header>
+      {barSlot && active && createPortal(bar, barSlot)}
       {projectBanners.map((b) => (
         <div key={b.id}>{b.render(ctx)}</div>
       ))}

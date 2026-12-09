@@ -608,45 +608,117 @@ button.link:hover:not(:disabled) {
   flex-direction: column;
 }
 
-.tab-bar {
+/* ---- top bar ----
+   In the title bar like GoLand's: traffic lights (macOS), the project
+   switcher, then the active project's branch and actions (ProjectView). */
+.title-bar {
   flex: none;
-  height: 36px;
+  height: 38px;
   display: flex;
-  align-items: stretch;
-  gap: 1px;
-  padding: 0 6px;
+  align-items: center;
+  gap: 4px;
+  padding: 0 10px 0 8px;
   background: var(--bg);
   border-bottom: 1px solid var(--border);
-  overflow-x: auto;
+  position: relative;
+  z-index: 30;
+  --wails-draggable: drag;
 }
-
-.tab {
+.title-bar.mac { padding-left: 80px; } /* room for the traffic lights */
+.title-bar button,
+.title-bar input,
+.title-bar select,
+.title-bar a { --wails-draggable: no-drag; }
+.title-bar-slot { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; }
+/* Project tabs */
+.title-tabs {
+  flex: 0 1 auto;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow: hidden;
+}
+.title-tab {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 200px;
+  height: 28px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: auto;
-  padding: 0 8px 0 12px;
+  padding: 0 4px 0 8px;
   border: none;
-  border-radius: 0;
-  border-bottom: 2px solid transparent;
+  border-radius: 6px;
   background: transparent;
   color: var(--muted);
   white-space: nowrap;
   cursor: default;
+  --wails-draggable: no-drag;
 }
-
-.tab:hover { color: var(--text); background: var(--hover); }
-.tab.active { color: var(--text); border-bottom-color: var(--accent); background: var(--panel); }
-.home-tab { padding-right: 12px; }
+.title-tab:hover { background: var(--hover); color: var(--text); }
+.title-tab.active { background: var(--selected-inactive); color: var(--text); font-weight: 600; }
+.title-tab.home,
+.title-tab.add { flex: none; width: 28px; padding: 0; justify-content: center; }
+.title-tab-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.title-tab-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--st-modified); }
+.title-tab-close {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  opacity: 0;
+}
+.title-tab:hover .title-tab-close,
+.title-tab.active .title-tab-close { opacity: 1; }
+.title-tab-close:hover { background: var(--hover); color: var(--text); }
+/* Between the tabs and the project's bar. */
+.title-tabs + .title-bar-slot:not(:empty)::before {
+  content: "";
+  flex: none;
+  width: 1px;
+  height: 18px;
+  margin: 0 8px 0 6px;
+  background: var(--border);
+}
+.title-btn {
+  flex: none;
+  max-width: 260px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-weight: 600;
+}
+.title-btn:hover { background: var(--hover); }
+.title-btn svg { flex: none; color: var(--muted); }
+.title-btn-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-badge {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
 .tab-name { font-weight: 500; }
-
-.tab-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--st-modified);
-}
-
 .tab-close {
   height: 18px;
   width: 18px;
@@ -815,14 +887,12 @@ button.link:hover:not(:disabled) {
 }
 
 .project-bar {
-  flex: none;
-  height: 38px;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 0 10px 0 6px;
-  border-bottom: 1px solid var(--border);
-  background: var(--panel);
 }
 
 .project-path { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -830,13 +900,17 @@ button.link:hover:not(:disabled) {
 .branch-widget { position: relative; }
 
 .branch-button {
+  height: 28px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   border: none;
+  border-radius: 6px;
   background: transparent;
   padding: 0 8px;
 }
+.branch-button:hover { background: var(--hover); }
+.branch-button > svg { flex: none; color: var(--muted); }
 
 .caret { color: var(--muted); font-size: 10px; }
 

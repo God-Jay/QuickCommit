@@ -83,6 +83,19 @@ func newMainWindow(app *application.App) *application.WebviewWindow {
 		MinHeight:        560,
 		BackgroundColour: application.NewRGB(30, 31, 34),
 		URL:              "/",
+		// The app draws its own top bar (project, branch, actions) next to
+		// the traffic lights, as GoLand does. The compact toolbar style gives
+		// a 38pt title bar with the lights centred in it.
+		Mac: application.MacWindow{
+			TitleBar: application.MacTitleBar{
+				AppearsTransparent:   true,
+				HideTitle:            true,
+				FullSizeContent:      true,
+				UseToolbar:           true,
+				HideToolbarSeparator: true,
+				ToolbarStyle:         application.MacToolbarStyleUnifiedCompact,
+			},
+		},
 	})
 	// Closing the main window hides it; the app lives on in the menu bar.
 	w.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
