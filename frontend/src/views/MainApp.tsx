@@ -46,8 +46,9 @@ export function MainApp({ dark }: { dark: boolean }) {
     if (restored) ProjectService.SetTabs({ open: tabs, active }).catch(() => {});
   }, [tabs, active, restored]);
 
+  /** Opens a project's tab, or switches to Home for "". */
   const openTab = useCallback((root: string) => {
-    setTabs((t) => (t.includes(root) ? t : [...t, root]));
+    if (root) setTabs((t) => (t.includes(root) ? t : [...t, root]));
     setActive(root);
   }, []);
 

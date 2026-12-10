@@ -19,7 +19,7 @@ import (
 const (
 	EventRepoChanged     = "repo:changed"     // a repository's files or git state changed
 	EventProjectsChanged = "projects:changed" // a project was added or removed
-	EventOpenProject     = "open-project"     // show this project's tab
+	EventOpenProject     = "open-project"     // show this project's tab; Root "" is Home
 )
 
 // RepoEvent names the repository an event is about.

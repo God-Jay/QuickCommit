@@ -34,9 +34,8 @@ func (s *WindowService) ShowProject(root string) {
 		s.core.OpenTab(root)
 	}
 	showMain()
-	if root != "" {
-		emit(EventOpenProject, RepoEvent{Root: root})
-	}
+	// The main window switches to the tab; Root "" is Home.
+	emit(EventOpenProject, RepoEvent{Root: root})
 	if w, ok := application.Get().Window.GetByName(trayWindowName); ok {
 		w.Hide()
 	}

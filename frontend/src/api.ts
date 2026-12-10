@@ -15,11 +15,11 @@ export function useRepoChanged(root: string | null, fn: () => void) {
   }, [root]);
 }
 
-/** Calls fn(root) when the backend asks to show a project's tab. */
+/** Calls fn(root) when the backend asks to show a project's tab; root "" is Home. */
 export function useOpenProjectEvent(fn: (root: string) => void) {
   const ref = useRef(fn);
   ref.current = fn;
-  useEffect(() => Events.On(OpenProject, (ev) => ev.data?.root && ref.current(ev.data.root)), []);
+  useEffect(() => Events.On(OpenProject, (ev) => ev.data && ref.current(ev.data.root ?? "")), []);
 }
 
 /**
