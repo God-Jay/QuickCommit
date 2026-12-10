@@ -77,6 +77,15 @@ export function Quit(): $CancellablePromise<void> {
 }
 
 /**
+ * SetTrayHeight fits the menu bar panel to its content. The top edge stays
+ * where it is, under the menu bar; while hidden, the next click places the
+ * panel at its new size.
+ */
+export function SetTrayHeight(height: number): $CancellablePromise<void> {
+    return $Call.ByID(3912666964, height);
+}
+
+/**
  * ShowProject brings the main window forward on a project's tab ("" = home).
  */
 export function ShowProject(root: string): $CancellablePromise<void> {

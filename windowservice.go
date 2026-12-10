@@ -238,6 +238,34 @@ func (s *WindowService) ChangesWindowSpec(id string) *ChangesSpec {
 	return &spec
 }
 
+// Bounds for the menu bar panel's height; the panel asks for the height of
+// its content (SetTrayHeight), and scrolls past the most it asks for.
+const (
+	trayMinHeight = 120
+	trayMaxHeight = 640
+)
+
+// SetTrayHeight fits the menu bar panel to its content. The top edge stays
+// where it is, under the menu bar; while hidden, the next click places the
+// panel at its new size.
+func (s *WindowService) SetTrayHeight(height int) {
+	w, ok := application.Get().Window.GetByName(trayWindowName)
+	if !ok {
+		return
+	}
+	panel, ok := w.(*application.WebviewWindow)
+	if !ok {
+		return
+	}
+	height = max(trayMinHeight, min(height, trayMaxHeight))
+	b := panel.Bounds()
+	if b.Height == height {
+		return
+	}
+	b.Height = height
+	setWindowFrame(panel, b)
+}
+
 // Quit exits the app (from the menu bar panel).
 func (s *WindowService) Quit() {
 	quitApp()

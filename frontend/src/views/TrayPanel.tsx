@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { Events } from "@wailsio/runtime";
 import { TrayDetails as TrayDetailsEvent } from "../../bindings/events";
 import { FilesService, WindowService, type TrayDetailsRequest } from "../../bindings/quickcommit";
@@ -12,14 +12,18 @@ import { isMac } from "../util";
 export function TrayPanel() {
   const { projects } = useProjects();
   const details = useDetailsOnHover();
+  const header = useRef<HTMLElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const footer = useRef<HTMLElement>(null);
+  useFitHeight(projects, header, list, footer);
   return (
     <div className="tray">
-      <header className="tray-header">
+      <header ref={header} className="tray-header">
         <strong>QuickCommit</strong>
         <span className="spacer" />
         <button onClick={() => WindowService.ShowProject("")}>Open</button>
       </header>
-      <div className="tray-list" onScroll={details.hide}>
+      <div ref={list} className="tray-list" onScroll={details.hide}>
         {projects?.length === 0 && <div className="empty">No projects yet. Open QuickCommit to add one.</div>}
         {projects?.map((p) => {
           const counts = [
@@ -80,7 +84,7 @@ export function TrayPanel() {
           );
         })}
       </div>
-      <footer className="tray-footer">
+      <footer ref={footer} className="tray-footer">
         <span className="spacer" />
         <button className="link" onClick={() => WindowService.Quit()}>
           Quit
@@ -88,6 +92,36 @@ export function TrayPanel() {
       </footer>
     </div>
   );
+}
+
+/** Projects shown before the list scrolls. */
+const MAX_ROWS = 8;
+
+/**
+ * Fits the panel's height to its projects, up to MAX_ROWS of them; past
+ * that the list scrolls, with half of the next row showing so it's clear
+ * there is more. The backend keeps the height within bounds.
+ */
+function useFitHeight(
+  projects: unknown,
+  header: React.RefObject<HTMLElement | null>,
+  list: React.RefObject<HTMLDivElement | null>,
+  footer: React.RefObject<HTMLElement | null>,
+) {
+  const last = useRef(0);
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!projects || !el || !header.current || !footer.current) return;
+    const rows = Array.from(el.children) as HTMLElement[];
+    const shown = rows.slice(0, MAX_ROWS).reduce((h, row) => h + row.offsetHeight, 0);
+    const peek = rows.length > MAX_ROWS ? rows[MAX_ROWS].offsetHeight / 2 : 0;
+    const style = getComputedStyle(el);
+    const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+    const height = Math.ceil(header.current.offsetHeight + padding + shown + peek + footer.current.offsetHeight);
+    if (height === last.current) return;
+    last.current = height;
+    WindowService.SetTrayHeight(height).catch(() => {});
+  }, [projects, header, list, footer]);
 }
 
 /** How long the pointer rests on a project before its details show. */
