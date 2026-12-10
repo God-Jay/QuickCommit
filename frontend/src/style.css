@@ -1169,7 +1169,8 @@ html[data-view="tray"] body { background: var(--panel); }
 
 .tray-item { cursor: default; }
 .tray-item:hover { background: var(--hover); }
-.tray-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* No focus ring: the panel focuses the last row again when it reopens. */
+.tray-item:focus, .tray-item:focus-visible { outline: none; }
 
 .tray-item-top, .tray-item-bottom {
   display: flex;
