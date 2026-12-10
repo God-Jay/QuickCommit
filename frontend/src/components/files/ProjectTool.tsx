@@ -81,7 +81,7 @@ export function ProjectTool({ root, rootName, active, dark }: Props) {
         ) : !list ? (
           <div className="empty hf-empty muted">Loading…</div>
         ) : (
-          <FileTree root={root} rootName={rootName} list={list} selected={state.treeSelected} expanded={state.expanded} revealNonce={state.treeRevealNonce} />
+          <FileTree root={root} rootName={rootName} list={list} selected={state.treeSelected} expanded={state.expanded} revealNonce={state.treeRevealNonce} dark={dark} />
         )}
       </div>
       <div className="splitter" onMouseDown={startResize} />

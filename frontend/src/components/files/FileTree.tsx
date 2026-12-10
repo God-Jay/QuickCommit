@@ -2,14 +2,23 @@ import { useEffect, useMemo, useRef } from "react";
 import { Chevron } from "../../icons";
 import { FileIcon, FolderIcon } from "../FileTypeIcon";
 import { showContextMenu, type MenuItem } from "../../ui/ContextMenu";
-import { compareWithBranch, copyText, joinPath, reveal, revealLabel, openCompareBranches } from "./dialogs";
-import { allDirs, COLLAPSE_ALL_KEY, EXPAND_ALL_KEY, filesStore, openViewerTab, type FileList } from "./store";
-import { matchHotkey } from "../../hotkeys";
+import { compareWithBranch, compareWithClipboard, compareWithRevision, copyText, joinPath, reveal, revealLabel, openCompareBranches } from "./dialogs";
+import { allDirs, COLLAPSE_ALL_KEY, EXPAND_ALL_KEY, filesStore, loadFileList, openViewerTab, type FileList } from "./store";
+import { hotkeyLabel, matchHotkey } from "../../hotkeys";
+import { ChangesService } from "../../../bindings/quickcommit";
+import { Status } from "../../../bindings/quickcommit/internal/git/models";
+import { confirm } from "../../ui/confirm";
+import { notifyError } from "../../ui/toast";
+import { refreshChanges } from "../changes/actions";
+import { showDiffDialog } from "../changes/dialogs";
 import { showHistory } from "../history/store";
 import { SubmoduleIcon } from "./icons";
 import { VirtualList, type VirtualListHandle } from "./VirtualList";
 
 const ROW = 22;
+const ADD_KEY = "alt+mod+a";
+const DIFF_KEY = "mod+d";
+type IgnoreFile = ".gitignore" | ".git/info/exclude";
 
 interface DirNode {
   name: string;
@@ -82,10 +91,11 @@ interface Props {
   selected: string | null;
   expanded: Set<string>;
   revealNonce: number;
+  dark: boolean;
 }
 
 /** The Project view: tracked and unignored files, coloured by status, virtualized. */
-export function FileTree({ root, rootName, list, selected, expanded, revealNonce }: Props) {
+export function FileTree({ root, rootName, list, selected, expanded, revealNonce, dark }: Props) {
   const tree = useMemo(() => buildDirTree(list.files.files ?? [], list.files.submodules ?? []), [list.files]);
   const rows = useMemo(() => flatten(tree, rootName, expanded), [tree, rootName, expanded]);
   const vl = useRef<VirtualListHandle>(null);
@@ -114,6 +124,56 @@ export function FileTree({ root, rootName, list, selected, expanded, revealNonce
     else if (row.hasChildren) setExpanded(row.path, !expanded.has(row.path));
   };
 
+  // ---- git commands -------------------------------------------------------
+  /** Unversioned files at or under a row. */
+  const untrackedUnder = (row: TreeRow): string[] => {
+    if (row.kind === "file") return list.status.get(row.path) === Status.StatusUntracked ? [row.path] : [];
+    if (row.kind === "submodule") return [];
+    const prefix = row.path ? `${row.path}/` : "";
+    const out: string[] = [];
+    for (const [p, st] of list.status) if (st === Status.StatusUntracked && p.startsWith(prefix)) out.push(p);
+    return out.sort(cmp);
+  };
+  /** What to ignore: a directory holding only unversioned files as a whole, else its unversioned files. */
+  const ignorePatterns = (row: TreeRow, untracked: string[]): string[] => {
+    if (row.kind !== "dir" || untracked.length === 0) return untracked;
+    const prefix = `${row.path}/`;
+    const all = (list.files.files ?? []).every((f) => !f.startsWith(prefix) || list.status.get(f) === Status.StatusUntracked);
+    return all ? [prefix] : untracked;
+  };
+  const changed = () => {
+    refreshChanges(root);
+    loadFileList(root).catch(() => undefined);
+  };
+  const addToVcs = async (paths: string[]) => {
+    if (paths.length === 0) return;
+    try {
+      await ChangesService.AddToVCS(root, paths);
+      changed();
+    } catch (err) {
+      notifyError("Add failed", err);
+    }
+  };
+  const ignore = async (file: IgnoreFile, patterns: string[]) => {
+    const ok = await confirm({
+      title: `Add to ${file}`,
+      message: file === ".gitignore" ? "Add these entries to the .gitignore at the repository root?" : "Add these entries to .git/info/exclude? They are ignored in this clone only.",
+      details: patterns.map((p) => `/${p}`),
+      confirmLabel: "Add",
+    });
+    if (!ok) return;
+    try {
+      await (file === ".gitignore" ? ChangesService.Ignore(root, patterns) : ChangesService.Exclude(root, patterns));
+      changed();
+    } catch (err) {
+      notifyError(`Could not add to ${file}`, err);
+    }
+  };
+  const showDiff = (row: TreeRow) => {
+    const change = row.kind === "file" ? list.changes.get(row.path) : undefined;
+    if (change) showDiffDialog(root, change, dark);
+  };
+
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (matchHotkey(EXPAND_ALL_KEY, e.nativeEvent)) {
       e.preventDefault();
@@ -126,6 +186,14 @@ export function FileTree({ root, rootName, list, selected, expanded, revealNonce
       return;
     }
     const row = rows[selIndex];
+    // Handled here, and kept from the window's shortcuts (⌘D there is the Commit view's).
+    if (row && (matchHotkey(ADD_KEY, e.nativeEvent) || matchHotkey(DIFF_KEY, e.nativeEvent))) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (matchHotkey(ADD_KEY, e.nativeEvent)) addToVcs(untrackedUnder(row));
+      else showDiff(row);
+      return;
+    }
     const go = (i: number) => {
       const r = rows[Math.max(0, Math.min(rows.length - 1, i))];
       if (r) {
@@ -174,19 +242,41 @@ export function FileTree({ root, rootName, list, selected, expanded, revealNonce
   const menu = (e: React.MouseEvent, row: TreeRow) => {
     select(row.path);
     const isDir = row.kind !== "file";
+    const isFile = row.kind === "file";
+    const untracked = untrackedUnder(row);
+    const patterns = ignorePatterns(row, untracked);
     const items: (MenuItem | false)[] = [
-      row.kind === "file" && { label: "Open", onClick: () => openViewerTab(root, row.path) },
-      row.kind === "file" && { label: "Annotate", onClick: () => openViewerTab(root, row.path, { annotate: true }) },
+      isFile && { label: "Open", onClick: () => openViewerTab(root, row.path) },
+      isFile && { label: "Annotate", onClick: () => openViewerTab(root, row.path, { annotate: true }) },
       row.kind !== "submodule" && { label: "Show History", onClick: () => showHistory(root, row.path) },
+      { separator: true },
+      row.kind !== "submodule" && { label: "Add", shortcut: hotkeyLabel(ADD_KEY), disabled: untracked.length === 0, onClick: () => addToVcs(untracked) },
+      untracked.length > 0 && {
+        label: "Add to .gitignore",
+        submenu: [
+          { label: ".gitignore", onClick: () => ignore(".gitignore", patterns) },
+          { label: ".git/info/exclude", onClick: () => ignore(".git/info/exclude", patterns) },
+        ],
+      },
+      { separator: true },
+      isFile && { label: "Show Diff", shortcut: hotkeyLabel(DIFF_KEY), disabled: !list.changes.has(row.path), onClick: () => showDiff(row) },
+      isFile && { label: "Compare with Revision…", onClick: () => compareWithRevision(root, row.path) },
+      row.kind !== "submodule" && { label: "Compare with Branch…", onClick: () => compareWithBranch(root, row.path, isDir) },
+      isFile && { label: "Compare with Clipboard", onClick: () => compareWithClipboard(root, row.path) },
+      row.kind === "root" && { label: "Compare Branches…", onClick: () => openCompareBranches(root) },
       { separator: true },
       { label: "Copy Path", onClick: () => copyText(joinPath(root, row.path), "Path copied") },
       row.kind !== "root" && { label: "Copy Relative Path", onClick: () => copyText(row.path, "Path copied") },
       { label: revealLabel, onClick: () => reveal(root, row.path) },
-      { separator: true },
-      row.kind !== "submodule" && { label: "Compare with Branch…", onClick: () => compareWithBranch(root, row.path, isDir) },
-      row.kind === "root" && { label: "Compare Branches…", onClick: () => openCompareBranches(root) },
     ];
-    showContextMenu(e, items);
+    // Sections can be empty (a submodule has no git commands): no stray separators.
+    const shown: MenuItem[] = [];
+    for (const x of items) {
+      if (!x || (x.separator && (shown.length === 0 || shown[shown.length - 1].separator))) continue;
+      shown.push(x);
+    }
+    if (shown[shown.length - 1]?.separator) shown.pop();
+    showContextMenu(e, shown);
   };
 
   return (

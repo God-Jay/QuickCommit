@@ -4,12 +4,13 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Clipboard } from "@wailsio/runtime";
-import { FilesService, HistoryService } from "../../../bindings/quickcommit";
+import { FilesService, GitService, HistoryService } from "../../../bindings/quickcommit";
 import { Status, type PathChange, type PathRevision, type RefChoice } from "../../../bindings/quickcommit/internal/git/models";
 import { hasAction, runAction } from "../../actions";
 import { Dialog, openDialog } from "../../ui/Dialog";
 import { notify, notifyError } from "../../ui/toast";
 import { RevisionDiff, WORKTREE } from "../RevisionDiff";
+import { ContentDiff } from "../changes/dialogs";
 import { baseName, formatDate } from "../../format";
 import { errorMessage, isMac, usePersistentState, usePrefersDark } from "../../util";
 import { listKeyNav, VirtualList, type VirtualListHandle } from "./VirtualList";
@@ -385,6 +386,58 @@ export async function compareWithRevision(root: string, path: string) {
   openRevisionDiffDialog(root, { path, oldPath: picked.path !== path ? picked.path : undefined, from: picked.rev, to: WORKTREE });
 }
 
+async function clipboardText(): Promise<string> {
+  try {
+    return await Clipboard.Text();
+  } catch {
+    return (await navigator.clipboard?.readText().catch(() => "")) ?? "";
+  }
+}
+/** Compare with Clipboard: the file on disk on the left, the clipboard's text on the right. */
+export async function compareWithClipboard(root: string, path: string) {
+  let file;
+  try {
+    file = await GitService.FileAt(root, WORKTREE, path);
+  } catch (err) {
+    notifyError("Compare with Clipboard failed", err);
+    return;
+  }
+  const problem = !file || file.missing ? `${path} is not on disk` : file.binary ? `${path} is a binary file` : file.tooLarge ? `${path} is too large to compare` : "";
+  if (problem || !file) {
+    notify({ kind: "error", title: "Compare with Clipboard", message: problem });
+    return;
+  }
+  await compareTextWithClipboard(path, file.content ?? "", "Local");
+}
+/** Compares text (an editor's content or selection, labelled `side`) with the clipboard. */
+export async function compareTextWithClipboard(path: string, text: string, side: string) {
+  const clip = await clipboardText();
+  if (!clip) {
+    notify({ kind: "info", title: "Compare with Clipboard", message: "The clipboard has no text" });
+    return;
+  }
+  openDialog((close) => <ClipboardDiffDialog path={path} content={text} side={side} clip={clip} onClose={() => close()} />);
+}
+function ClipboardDiffDialog({ path, content, side, clip, onClose }: { path: string; content: string; side: string; clip: string; onClose: () => void }) {
+  const dark = useDark();
+  return (
+    <Dialog title={`${baseName(path)} vs Clipboard`} onClose={onClose} large>
+      <div className="hf-diff-dialog">
+        <div className="toolbar">
+          <span className="hf-diff-sides">
+            <span className="hf-rev">{side}</span>
+            <span className="muted">→</span>
+            <span className="hf-rev">Clipboard</span>
+            <span className="muted hf-diff-path" title={path}>
+              {path}
+            </span>
+          </span>
+        </div>
+        <ContentDiff path={path} original={content} modified={clip} dark={dark} />
+      </div>
+    </Dialog>
+  );
+}
 // ---- Compare Branches dialog ---------------------------------------------
 
 export function openCompareBranches(root: string, a?: string, b?: string) {

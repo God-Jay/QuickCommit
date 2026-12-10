@@ -12,6 +12,7 @@ import { WORKTREE } from "../RevisionDiff";
 import { showHistory, showLineHistory } from "../history/store";
 import {
   compareWithBranch,
+  compareTextWithClipboard,
   compareWithRevision,
   copyText,
   joinPath,
@@ -285,6 +286,16 @@ export function FileViewer({ root, tab, dark, active, reveal: revealReq }: Props
         !isWorktree && { label: "Compare with Local", onClick: () => openRevisionDiffDialog(root, { path: tab.path, from: rev, to: WORKTREE }) },
         { label: "Compare with Branch…", onClick: () => compareWithBranch(root, tab.path, false) },
         { label: "Compare with Revision…", onClick: () => compareWithRevision(root, tab.path) },
+        {
+          // As in GoLand: the selection when there is one, else what the viewer shows.
+          label: hasSel ? "Compare Selection with Clipboard" : "Compare with Clipboard",
+          onClick: () => {
+            const model = e.getModel();
+            if (!model) return;
+            const text = hasSel ? model.getValueInRange(sel!) : model.getValue();
+            compareTextWithClipboard(tab.path, text, hasSel ? "Selection" : isWorktree ? "Local" : revLabel(rev));
+          },
+        },
         { separator: true },
         { label: "Copy Path", onClick: () => copyText(joinPath(root, tab.path), "Path copied") },
         { label: "Copy Relative Path", onClick: () => copyText(tab.path, "Path copied") },

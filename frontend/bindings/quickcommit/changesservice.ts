@@ -75,6 +75,14 @@ export function DeleteShelf(root: string, id: string): $CancellablePromise<void>
 }
 
 /**
+ * Exclude appends paths (directories ending in "/") to .git/info/exclude,
+ * ignoring them in this clone only.
+ */
+export function Exclude(root: string, paths: string[] | null): $CancellablePromise<void> {
+    return $Call.ByID(2737453406, root, paths);
+}
+
+/**
  * FileHunks returns both sides of a changed file and its hunks, for the
  * diff view's checkboxes and rollback buttons.
  */

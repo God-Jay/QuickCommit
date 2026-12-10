@@ -223,10 +223,35 @@ func (r *Repo) AddPaths(ctx context.Context, paths []string) error {
 // IgnorePaths appends the paths to the repository's top-level .gitignore, each
 // as an exact, anchored pattern. Directories are given with a trailing "/".
 func (r *Repo) IgnorePaths(paths []string) error {
+	return appendIgnorePatterns(filepath.Join(r.Root, ".gitignore"), paths)
+}
+
+// ExcludePaths is IgnorePaths for .git/info/exclude: ignored in this clone
+// only, never committed. Linked worktrees share the main repository's file.
+func (r *Repo) ExcludePaths(ctx context.Context, paths []string) error {
 	if len(paths) == 0 {
 		return nil
 	}
-	file := filepath.Join(r.Root, ".gitignore")
+	out, err := r.Git(ctx, "rev-parse", "--git-path", "info/exclude")
+	if err != nil {
+		return err
+	}
+	file := strings.TrimSpace(string(out))
+	if !filepath.IsAbs(file) {
+		file = filepath.Join(r.Root, file)
+	}
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		return err
+	}
+	return appendIgnorePatterns(file, paths)
+}
+
+// appendIgnorePatterns adds the paths to an ignore file (patterns relative to
+// the working tree root), skipping ones already there.
+func appendIgnorePatterns(file string, paths []string) error {
+	if len(paths) == 0 {
+		return nil
+	}
 	old, err := os.ReadFile(file)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err

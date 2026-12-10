@@ -5,7 +5,7 @@
  */
 import { useEffect, useState } from "react";
 import { FilesService, GitService } from "../../../bindings/quickcommit";
-import type { ProjectFiles, Status } from "../../../bindings/quickcommit/internal/git/models";
+import type { Change, ProjectFiles, Status } from "../../../bindings/quickcommit/internal/git/models";
 import { runAction } from "../../actions";
 import { createStore } from "../../ui/store";
 import { useRepoChanged } from "../../api";
@@ -154,6 +154,8 @@ function addRecent(root: string, path: string) {
 export interface FileList {
   files: ProjectFiles;
   status: Map<string, Status>;
+  /** The change of each changed file (for Show Diff: renames keep their old path). */
+  changes: Map<string, Change>;
   /** Paths of changed files' parent directories, to tint them in the tree. */
   changedDirs: Set<string>;
 }
@@ -190,9 +192,11 @@ export function loadFileList(root: string): Promise<FileList | null> {
       const [files, snap] = await Promise.all([FilesService.ListFiles(root), GitService.Snapshot(root)]);
       if (!files) return null;
       const status = new Map<string, Status>();
+      const changes = new Map<string, Change>();
       const changedDirs = new Set<string>();
       for (const c of snap?.changes ?? []) {
         status.set(c.path, c.status);
+        changes.set(c.path, c);
         for (const d of parentDirs(c.path)) changedDirs.add(d);
       }
       // Keep the old file list object when nothing was added or removed, so
@@ -200,7 +204,7 @@ export function loadFileList(root: string): Promise<FileList | null> {
       const prev = listStore(root).get()?.files;
       const next = { files: files.files ?? [], submodules: files.submodules ?? [] };
       const same = prev && sameList(prev.files ?? [], next.files) && sameList(prev.submodules ?? [], next.submodules);
-      const list: FileList = { files: same ? prev : next, status, changedDirs };
+      const list: FileList = { files: same ? prev : next, status, changes, changedDirs };
       listStore(root).set(list);
       return list;
     } finally {

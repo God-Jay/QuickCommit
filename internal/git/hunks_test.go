@@ -704,3 +704,56 @@ func TestAddIgnoreDeleteAndMessages(t *testing.T) {
 		t.Fatal("deleting outside the repository accepted")
 	}
 }
+
+func TestExcludePaths(t *testing.T) {
+	r := newRepo(t)
+	write(t, r, "a.txt", "a\n")
+	commitEverything(t, r)
+	write(t, r, "local/x.txt", "x")
+	write(t, r, "notes.md", "n")
+	write(t, r, "keep.md", "k")
+	// The info directory may be missing (e.g. a template without it).
+	if err := os.RemoveAll(filepath.Join(r.GitDir, "info")); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if err := r.ExcludePaths(ctx, []string{"local/", "notes.md"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	st := statusMap(t, r)
+	if _, ok := st["local/x.txt"]; ok {
+		t.Error("local/ not excluded")
+	}
+	if _, ok := st["notes.md"]; ok {
+		t.Error("notes.md not excluded")
+	}
+	if _, ok := st["keep.md"]; !ok {
+		t.Error("keep.md excluded")
+	}
+	b, err := os.ReadFile(filepath.Join(r.GitDir, "info", "exclude"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(b); got != "/local/\n/notes.md\n" {
+		t.Errorf("exclude = %q", got)
+	}
+	if _, err := os.Stat(filepath.Join(r.Root, ".gitignore")); err == nil {
+		t.Error(".gitignore written")
+	}
+
+	// A linked worktree uses the main repository's exclude file.
+	wt := filepath.Join(t.TempDir(), "wt")
+	sh(t, r.Root, "git", "worktree", "add", "-q", wt)
+	w, err := Open(ctx, wt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.ExcludePaths(ctx, []string{"wt-only.txt"}); err != nil {
+		t.Fatal(err)
+	}
+	b, _ = os.ReadFile(filepath.Join(r.GitDir, "info", "exclude"))
+	if !strings.Contains(string(b), "/wt-only.txt\n") {
+		t.Errorf("worktree exclude went elsewhere: %q", b)
+	}
+}

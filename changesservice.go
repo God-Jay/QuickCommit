@@ -125,6 +125,17 @@ func (s *ChangesService) Ignore(ctx context.Context, root string, paths []string
 	return r.IgnorePaths(paths)
 }
 
+// Exclude appends paths (directories ending in "/") to .git/info/exclude,
+// ignoring them in this clone only.
+func (s *ChangesService) Exclude(ctx context.Context, root string, paths []string) error {
+	r, err := s.core.Repo(ctx, root)
+	if err != nil {
+		return err
+	}
+	defer s.changed(r)
+	return r.ExcludePaths(ctx, paths)
+}
+
 // DeleteWorktreeFiles deletes working-tree files.
 func (s *ChangesService) DeleteFiles(ctx context.Context, root string, paths []string) error {
 	r, err := s.core.Repo(ctx, root)
