@@ -62,6 +62,14 @@ export function ListFiles(root: string): $CancellablePromise<git$0.ProjectFiles 
 }
 
 /**
+ * OpenFolder opens a project's folder in the system file manager, showing
+ * what is in it (Reveal shows it selected in its parent).
+ */
+export function OpenFolder(root: string): $CancellablePromise<void> {
+    return $Call.ByID(3512468462, root);
+}
+
+/**
  * Refs lists branches and tags to compare with.
  */
 export function Refs(root: string): $CancellablePromise<git$0.RefChoice[] | null> {

@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { WindowService, type ProjectSummary } from "../../bindings/quickcommit";
+import { FilesService, WindowService, type ProjectSummary } from "../../bindings/quickcommit";
 import { BranchStatus } from "../components/BranchStatus";
 import { registerAction, runAction } from "../actions";
 import { projectBanners, projectBarItems, toolWindows, type ProjectContext, type ToolWindowDef } from "../extensions";
 import { hotkeyLabel, useHotkey } from "../hotkeys";
 import { ChevronDown } from "../icons";
 import { OpsStrip } from "../ui/OpsStrip";
+import { notifyError } from "../ui/toast";
 import { shortPath, STATE_LABEL } from "../format";
 import { usePersistentState } from "../util";
 
@@ -89,9 +90,13 @@ export function ProjectView({ project, active, dark, barSlot }: Props) {
       </div>
       {project.state && <span className="state-badge">{STATE_LABEL[project.state] ?? project.state} in progress</span>}
       <span className="spacer" />
-      <span className="muted project-path" title={root}>
+      <button
+        className="project-path"
+        title={`${root}\nClick to open the folder`}
+        onClick={() => FilesService.OpenFolder(root).catch((err) => notifyError("Could not open the folder", err))}
+      >
         {shortPath(root)}
-      </span>
+      </button>
       {projectBarItems.map((item) => (
         <span key={item.id} className="bar-item">
           {item.render(ctx)}

@@ -1,10 +1,11 @@
 import { useEffect, useRef } from "react";
 import { Events } from "@wailsio/runtime";
 import { TrayDetails as TrayDetailsEvent } from "../../bindings/events";
-import { WindowService, type TrayDetailsRequest } from "../../bindings/quickcommit";
+import { FilesService, WindowService, type TrayDetailsRequest } from "../../bindings/quickcommit";
 import { useProjects } from "../api";
 import { BranchStatus } from "../components/BranchStatus";
 import { STATE_LABEL } from "../format";
+import { Folder } from "../icons";
 import { isMac } from "../util";
 
 /** The menu bar panel: every project's branch and changes at a glance. */
@@ -26,26 +27,56 @@ export function TrayPanel() {
             p.untracked > 0 && <span key="u" className="st-untracked">{p.untracked} new</span>,
             p.conflicts > 0 && <span key="x" className="st-conflict">{p.conflicts} conflicts</span>,
           ].filter(Boolean);
+          const open = () => WindowService.ShowProject(p.root);
           return (
-            <button
+            // A div, not a button: it holds the folder button.
+            <div
               key={p.root}
+              role="button"
+              tabIndex={0}
               className="tray-item"
-              onClick={() => WindowService.ShowProject(p.root)}
+              onClick={open}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  open();
+                }
+              }}
               onMouseEnter={(e) => details.enter(p.root, e.currentTarget)}
               onMouseLeave={details.leave}
               // The details window shows the path on macOS.
               title={isMac ? undefined : p.root}
             >
+              {/* Name and the folder button; below, the branch and how the working tree stands. */}
               <div className="tray-item-top">
                 <span className="tray-name">{p.name}</span>
                 {p.state && <span className="state-badge">{STATE_LABEL[p.state] ?? p.state}</span>}
                 <span className="spacer" />
-                {!p.error && <BranchStatus branch={p.branch} compact />}
+                <button
+                  className="icon-btn tray-folder"
+                  title="Open folder"
+                  aria-label={`Open the ${p.name} folder`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    FilesService.OpenFolder(p.root).catch(() => {});
+                  }}
+                  onKeyDown={(e) => e.stopPropagation()}
+                >
+                  <Folder size={14} />
+                </button>
               </div>
               <div className="tray-item-bottom">
-                {p.error ? <span className="error-text">{p.error}</span> : counts.length > 0 ? counts : <span className="muted">Clean</span>}
+                {p.error ? (
+                  <span className="error-text">{p.error}</span>
+                ) : (
+                  <>
+                    <BranchStatus branch={p.branch} compact />
+                    <span className="spacer" />
+                    {counts.length > 0 ? counts : <span className="muted">Clean</span>}
+                  </>
+                )}
               </div>
-            </button>
+            </div>
           );
         })}
       </div>

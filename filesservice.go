@@ -132,3 +132,29 @@ func (s *FilesService) Reveal(ctx context.Context, root, path string) error {
 	go cmd.Wait() // explorer exits non-zero even when it works
 	return nil
 }
+
+// OpenFolder opens a project's folder in the system file manager, showing
+// what is in it (Reveal shows it selected in its parent).
+func (s *FilesService) OpenFolder(ctx context.Context, root string) error {
+	r, err := s.core.Repo(ctx, root)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stat(r.Root); err != nil {
+		return fmt.Errorf("%s is not on disk", r.Root)
+	}
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "darwin":
+		cmd = exec.Command("open", r.Root)
+	case "windows":
+		cmd = exec.Command("explorer", r.Root)
+	default:
+		cmd = exec.Command("xdg-open", r.Root)
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go cmd.Wait() // explorer exits non-zero even when it works
+	return nil
+}
