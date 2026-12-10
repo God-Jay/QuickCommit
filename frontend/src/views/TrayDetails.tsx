@@ -4,6 +4,7 @@ import { RepoChanged, TrayDetails as TrayDetailsEvent } from "../../bindings/eve
 import { ProjectService, RemoteService, WindowService, type ProjectDetails, type TrayDetailsRequest } from "../../bindings/quickcommit";
 import type { CommitInfo } from "../../bindings/quickcommit/internal/git/models";
 import { BranchStatus } from "../components/BranchStatus";
+import { FileIcon } from "../components/FileTypeIcon";
 import { STATE_LABEL, baseName, relativeTime, shortPath } from "../format";
 import { errorMessage } from "../util";
 
@@ -245,6 +246,7 @@ function FileRow({ path, status }: { path: string; status: string }) {
   return (
     <div className="td-row td-file">
       <span className={`td-letter st-${status}`}>{STATUS_LETTER[status] ?? "?"}</span>
+      <FileIcon path={name} size={14} />
       <span className={`td-nowrap st-${status}`}>{name}</span>
       {dir && <span className="td-ellipsis muted small">{dir}</span>}
     </div>

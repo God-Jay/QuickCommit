@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { runAction } from "../../actions";
 import { Dialog, openDialog } from "../../ui/Dialog";
-import { File } from "../../icons";
+import { FileIcon } from "../FileTypeIcon";
 import { hotkeyLabel } from "../../hotkeys";
 import { fuzzyFilter, splitLineSuffix, type FuzzyMatch } from "./fuzzy";
 import { getFileList, loadFileList, recentFiles, type FileList } from "./store";
@@ -129,7 +129,7 @@ function PathPicker({ root, mode, onClose }: { root: string; mode: "files" | "re
               return (
                 <div key={m.path} style={style} className={`hf-row hf-path-row ${i === sel ? "selected" : ""}`} onMouseDown={() => setSel(i)} onClick={() => choose(m)} title={m.path}>
                   <span className="icon">
-                    <File />
+                    <FileIcon path={m.path} />
                   </span>
                   <span className={`hf-name ${status ? `st-${status}` : ""}`}>
                     <Highlighted text={name} positions={pos} offset={slash + 1} />

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { GitService, LogService } from "../../../bindings/quickcommit";
-import { Chevron, File, Folder } from "../../icons";
+import { Chevron } from "../../icons";
+import { FileIcon, FolderIcon } from "../FileTypeIcon";
 import { languageFor, monaco } from "../../monaco";
 import { Dialog, openDialog } from "../../ui/Dialog";
 import { errorMessage } from "../../util";
@@ -122,7 +123,7 @@ function RepositoryDialog({ root, hash, dark, close }: { root: string; hash: str
                     onClick={() => (r.kind === "dir" ? toggle(r.path) : setSelected(r.path))}
                   >
                     <span className={`chevron ${r.open ? "open" : ""}`}>{r.kind === "dir" && <Chevron size={10} />}</span>
-                    {r.kind === "dir" ? <Folder size={13} /> : <File size={13} />}
+                    {r.kind === "dir" ? <FolderIcon path={r.name} /> : <FileIcon path={r.name} />}
                     <span className="lg-file-name">{r.name}</span>
                   </div>
                 ))}

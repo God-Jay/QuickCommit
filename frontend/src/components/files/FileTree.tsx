@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
-import { Chevron, File, Folder } from "../../icons";
+import { Chevron } from "../../icons";
+import { FileIcon, FolderIcon } from "../FileTypeIcon";
 import { showContextMenu, type MenuItem } from "../../ui/ContextMenu";
 import { compareWithBranch, copyText, joinPath, reveal, revealLabel, openCompareBranches } from "./dialogs";
 import { allDirs, COLLAPSE_ALL_KEY, EXPAND_ALL_KEY, filesStore, openViewerTab, type FileList } from "./store";
@@ -225,7 +226,9 @@ export function FileTree({ root, rootName, list, selected, expanded, revealNonce
             >
               <Chevron />
             </span>
-            <span className="icon">{row.kind === "file" ? <File /> : row.kind === "submodule" ? <SubmoduleIcon /> : <Folder />}</span>
+            <span className="icon">
+              {row.kind === "file" ? <FileIcon path={row.name} /> : row.kind === "submodule" ? <SubmoduleIcon /> : <FolderIcon path={row.name} root={row.kind === "root"} />}
+            </span>
             <span className={`name ${row.kind === "root" ? "root" : ""} ${status ? `st-${status}` : ""} ${tinted ? "hf-dir-changed" : ""}`}>{row.name}</span>
           </div>
         );

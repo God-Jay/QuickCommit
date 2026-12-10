@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChangesService } from "../../../bindings/quickcommit";
 import type { Changelists, Shelf, ShelvedFileView } from "../../../bindings/quickcommit/internal/changes/models";
 import { useRepoChanged } from "../../api";
-import { Chevron, File, Refresh } from "../../icons";
+import { Chevron, Refresh } from "../../icons";
+import { FileIcon } from "../FileTypeIcon";
 import { confirm, prompt } from "../../ui/confirm";
 import { showContextMenu } from "../../ui/ContextMenu";
 import { notify, notifyError } from "../../ui/toast";
@@ -265,7 +266,7 @@ export function ShelfView({ root, dark, visible }: Props) {
                 title={r.path}
               >
                 <span className="icon">
-                  <File />
+                  <FileIcon path={r.path!} />
                 </span>
                 <span className={`name st-${r.status}`}>{r.path!.slice(r.path!.lastIndexOf("/") + 1)}</span>
                 {r.path!.includes("/") && <span className="hint">{r.path!.slice(0, r.path!.lastIndexOf("/"))}</span>}

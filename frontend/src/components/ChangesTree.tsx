@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { checkState, nodeFiles, type Row } from "../tree";
-import { Chevron, File, Folder } from "../icons";
+import { Chevron } from "../icons";
+import { FileIcon, FolderIcon } from "./FileTypeIcon";
 
 const ROW_HEIGHT = 22;
 const OVERSCAN = 8;
@@ -194,11 +195,11 @@ export function ChangesTree({ rows, checked, partial, selectedId, collapsed, onS
               />
               {node.kind === "file" ? (
                 <span className="icon">
-                  <File />
+                  <FileIcon path={node.name} />
                 </span>
               ) : node.kind === "dir" ? (
                 <span className="icon">
-                  <Folder />
+                  <FolderIcon path={node.name} />
                 </span>
               ) : null}
               <span className={`name ${node.kind} ${status ? `st-${status}` : ""} ${node.active ? "qc-active-list" : ""}`}>{node.name}</span>

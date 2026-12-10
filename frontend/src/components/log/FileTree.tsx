@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { matchHotkey } from "../../hotkeys";
 import type { CommitFileChange } from "../../../bindings/quickcommit/internal/git/models";
-import { Chevron, File, Folder } from "../../icons";
+import { Chevron } from "../../icons";
+import { FileIcon, FolderIcon } from "../FileTypeIcon";
 
 interface TNode {
   id: string;
@@ -138,7 +139,7 @@ export function FileTree({
             onContextMenu={(e) => f && onContextMenu?.(f, e)}
           >
             <span className={`chevron ${open ? "open" : ""}`}>{!f && <Chevron size={10} />}</span>
-            {f ? <File size={13} /> : <Folder size={13} />}
+            {f ? <FileIcon path={node.name} /> : <FolderIcon path={node.name} />}
             <span className={`lg-file-name ${f ? `st-${f.status}` : ""}`}>{node.name}</span>
             {f?.oldPath && <span className="hint muted">← {f.oldPath}</span>}
             {!f && <span className="hint muted">{countFiles(node)}</span>}
