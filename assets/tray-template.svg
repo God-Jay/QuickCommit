@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="132 140 760 760">
+  <!-- Source for tray-template.png (a macOS template image: only alpha matters).
+       The app icon's glyph: a branch with a checked commit, the check cut out. -->
+  <defs>
+    <mask id="graph">
+      <rect x="0" y="0" width="1024" height="1024" fill="#fff"/>
+      <circle cx="580" cy="420" r="200" fill="#000"/>
+    </mask>
+    <mask id="check">
+      <rect x="0" y="0" width="1024" height="1024" fill="#fff"/>
+      <path d="M508 424 L560 476 L658 378" fill="none" stroke="#000" stroke-width="56" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <g mask="url(#graph)" fill="none" stroke="#000" stroke-width="56" stroke-linecap="round">
+    <path d="M330 260 V780"/>
+    <path d="M330 700 C330 600 450 560 500 520"/>
+    <circle cx="330" cy="260" r="50" fill="#000" stroke="none"/>
+    <circle cx="330" cy="780" r="50" fill="#000" stroke="none"/>
+  </g>
+  <circle cx="580" cy="420" r="160" fill="#000" mask="url(#check)"/>
+</svg>
