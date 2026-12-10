@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { LogRow, Ref } from "../../../bindings/quickcommit/internal/git/models";
 import { formatDate } from "../../format";
 import { usePersistentState } from "../../util";
@@ -247,8 +247,8 @@ export const LogTable = forwardRef<LogTableHandle, Props>(function LogTable(
                       </span>
                       {(c.refs?.length ?? 0) > 0 && (
                         <span className="lg-refs">
-                          {c.refs!.map((r) => (
-                            <LogRefLabel key={`${r.kind}:${r.name}`} refInfo={r} />
+                          {groupRefs(c.refs!).map((g) => (
+                            <LogRefLabel key={g.key} group={g} />
                           ))}
                         </span>
                       )}
@@ -282,19 +282,91 @@ export const LogTable = forwardRef<LogTableHandle, Props>(function LogTable(
   );
 });
 
-/** A branch or tag after a commit's subject, as in the IntelliJ Log: a coloured tag and the name. */
-function LogRefLabel({ refInfo: r }: { refInfo: Ref }) {
+/** Refs shown as one label: a local branch with the remote branches of the same name on the same commit. */
+interface RefGroup {
+  key: string;
+  name: string; // "origin & main"
+  icons: string[]; // ref kinds, back to front; "current" for the HEAD of the current branch
+  title: string;
+}
+
+/**
+ * Groups a commit's refs as the IntelliJ Log does: a local branch takes the
+ * remote branches of its name that point at the same commit ("origin & main"),
+ * and the current branch takes HEAD. Other refs stay on their own.
+ */
+function groupRefs(refs: Ref[]): RefGroup[] {
+  const remotes = refs.filter((r) => r.kind === "remote");
+  const taken = new Set<string>();
+  const groups: RefGroup[] = [];
+  for (const r of refs) {
+    if (r.kind !== "branch") continue;
+    const same = remotes.filter((x) => !taken.has(x.name) && remoteOf(x.name, r.name) !== null);
+    same.forEach((x) => taken.add(x.name));
+    const names = [r.current ? `${r.name} (current branch)` : r.name, ...same.map((x) => x.name)];
+    groups.push({
+      key: `branch:${r.name}`,
+      name: [...same.map((x) => remoteOf(x.name, r.name)), r.name].join(" & "),
+      icons: [...(r.current ? ["current"] : []), "branch", ...same.map(() => "remote")],
+      title: (r.current ? ["HEAD", ...names] : names).join("\n"),
+    });
+  }
+  const rest = refs.filter((r) => r.kind !== "branch" && !(r.kind === "remote" && taken.has(r.name)));
+  return [
+    ...rest.filter((r) => r.kind === "head").map(single),
+    ...groups,
+    ...rest.filter((r) => r.kind !== "head").map(single),
+  ];
+}
+
+/** The remote of remoteRef ("origin/main") when it is branch ("main") on that remote, else null. */
+function remoteOf(remoteRef: string, branch: string): string | null {
+  const remote = remoteRef.slice(0, remoteRef.length - branch.length - 1);
+  return remote && !remote.includes("/") && remoteRef === `${remote}/${branch}` ? remote : null;
+}
+
+function single(r: Ref): RefGroup {
+  return { key: `${r.kind}:${r.name}`, name: r.name, icons: [r.kind], title: r.name };
+}
+
+const TAG_PATH = "M1.8 8.6V2.6a.8.8 0 0 1 .8-.8h6l5.6 5.6a.8.8 0 0 1 0 1.1l-4.9 4.9a.8.8 0 0 1-1.1 0z";
+const TAG_SIZE = 13; // px; the path is drawn in 16 units
+const TAG_STEP = 6; // px between overlapping tags
+
+/**
+ * A branch or tag after a commit's subject, as in the IntelliJ Log: coloured
+ * tags and the name. Grouped tags overlap, each in front of the one before
+ * it: a tag is masked where later tags cover it, so it doesn't show through
+ * whatever the row's background.
+ */
+function LogRefLabel({ group: g }: { group: RefGroup }) {
+  const id = useId().replace(/:/g, ""); // ":r1:" is awkward in url(#…)
+  const n = g.icons.length;
+  const at = (i: number) => `translate(${i * TAG_STEP} 0) scale(${TAG_SIZE / 16})`;
   return (
-    <span className={`lg-ref lg-ref-${r.kind} ${r.current ? "current" : ""}`} title={r.current ? `${r.name} (current branch)` : r.name}>
-      <svg className="lg-ref-icon" width={13} height={13} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" aria-hidden="true">
-        <path d="M1.8 8.6V2.6a.8.8 0 0 1 .8-.8h6l5.6 5.6a.8.8 0 0 1 0 1.1l-4.9 4.9a.8.8 0 0 1-1.1 0z" />
-        <circle cx="5" cy="5" r="1.1" />
+    <span className="lg-ref" title={g.title}>
+      <svg className="lg-ref-icons" width={TAG_SIZE + (n - 1) * TAG_STEP} height={TAG_SIZE} fill="none" strokeLinejoin="round" aria-hidden="true">
+        {g.icons.map((kind, i) => (
+          <g key={i} className={`lg-ref-${kind}`}>
+            {i < n - 1 && (
+              <mask id={`${id}-${i}`} maskUnits="userSpaceOnUse">
+                <rect width="100%" height="100%" fill="white" />
+                {g.icons.slice(i + 1).map((_, j) => (
+                  <path key={j} d={TAG_PATH} transform={at(i + 1 + j)} fill="black" stroke="black" strokeWidth={3.4} />
+                ))}
+              </mask>
+            )}
+            <g mask={i < n - 1 ? `url(#${id}-${i})` : undefined} stroke="currentColor">
+              <path d={TAG_PATH} transform={at(i)} strokeWidth={1.4} />
+              <circle cx={5} cy={5} r={1.1} transform={at(i)} strokeWidth={1.4} />
+            </g>
+          </g>
+        ))}
       </svg>
-      <span className="lg-ref-name">{r.name}</span>
+      <span className="lg-ref-name">{g.name}</span>
     </span>
   );
 }
-
 export function RefLabel({ refInfo: r }: { refInfo: Ref }) {
   return (
     <span className={`ref ref-${r.kind} ${r.current ? "current" : ""}`} title={r.current ? `${r.name} (current branch)` : r.name}>

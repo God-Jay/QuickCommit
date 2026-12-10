@@ -301,13 +301,12 @@
   gap: 3px;
   color: var(--muted);
 }
-.lg-ref-icon { flex: none; }
+.lg-ref-icons { flex: none; overflow: visible; }
 .lg-ref-name { min-width: 0; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lg-ref-branch .lg-ref-icon { color: var(--st-added); }
-.lg-ref-branch.current .lg-ref-icon { color: #e0a32e; }
-.lg-ref-remote .lg-ref-icon { color: #9b6fc8; }
-.lg-ref-tag .lg-ref-icon { color: var(--muted); }
-.lg-ref-head .lg-ref-icon { color: #e0a32e; }
+.lg-ref-branch { color: var(--st-added); }
+.lg-ref-remote { color: #9b6fc8; }
+.lg-ref-tag { color: var(--muted); }
+.lg-ref-head, .lg-ref-current { color: #e0a32e; }
 .lg-author, .lg-date { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
 .lg-author.mine { color: var(--text); font-weight: 600; }
 .lg-hash { color: var(--muted); font: 12px var(--mono); }
