@@ -20,6 +20,28 @@ type ProjectSummary struct {
 	Conflicts  int             `json:"conflicts"` //
 	LastCommit *git.CommitInfo `json:"lastCommit"`
 	Error      string          `json:"error,omitempty"` // e.g. the folder was moved or deleted
+	// Since is the menu bar's time filter (Unix ms; 0: none), and
+	// SinceCounts the changes made on disk at or after it.
+	Since       int64         `json:"since,omitempty"`
+	SinceCounts *ChangeCounts `json:"sinceCounts,omitempty"`
+}
+
+// ChangeCounts counts changed files the way ProjectSummary does.
+type ChangeCounts struct {
+	Changes   int `json:"changes"`
+	Untracked int `json:"untracked"`
+	Conflicts int `json:"conflicts"`
+}
+
+func (n *ChangeCounts) add(c git.Change) {
+	switch c.Status {
+	case git.StatusUntracked:
+		n.Untracked++
+	case git.StatusConflict:
+		n.Conflicts++
+	default:
+		n.Changes++
+	}
 }
 
 // TabState is which project tabs are open; Active "" is the home tab.
@@ -99,18 +121,46 @@ func (s *ProjectService) read(ctx context.Context, root, name string) (ProjectSu
 	}
 	sum.Branch = snap.Branch
 	sum.State = r.State()
+	var all ChangeCounts
 	for _, c := range snap.Changes {
-		switch c.Status {
-		case git.StatusUntracked:
-			sum.Untracked++
-		case git.StatusConflict:
-			sum.Conflicts++
-		default:
-			sum.Changes++
+		all.add(c)
+	}
+	sum.Changes, sum.Untracked, sum.Conflicts = all.Changes, all.Untracked, all.Conflicts
+	if sum.Since = s.since(root); sum.Since > 0 {
+		r.FillChangeTimes(snap.Changes)
+		sum.SinceCounts = &ChangeCounts{}
+		for _, c := range snap.Changes {
+			if c.Time >= sum.Since {
+				sum.SinceCounts.add(c)
+			}
 		}
 	}
 	sum.LastCommit, _ = r.LastCommit(ctx)
 	return sum, r, snap
+}
+
+// SetSince sets the menu bar's time filter for a project: its counts and
+// details then take only the files changed on disk (modified, created or
+// deleted) at or after since, in Unix ms; 0 clears it. It lasts until the
+// app quits.
+func (s *ProjectService) SetSince(root string, since int64) {
+	if !s.core.store.Has(root) {
+		return
+	}
+	s.core.mu.Lock()
+	if since > 0 {
+		s.core.since[root] = since
+	} else {
+		delete(s.core.since, root)
+	}
+	s.core.mu.Unlock()
+	emit(EventRepoChanged, RepoEvent{Root: root}) // the panel and the details reload it
+}
+
+func (s *ProjectService) since(root string) int64 {
+	s.core.mu.Lock()
+	defer s.core.mu.Unlock()
+	return s.core.since[root]
 }
 
 // Choose asks for a folder and adds the repository in it. It returns the

@@ -46,11 +46,12 @@ type Core struct {
 	mu      sync.Mutex
 	repos   map[string]*git.Repo // opened repositories, by root
 	allowed map[string]bool      // roots usable without being a project (the commit-only mode)
+	since   map[string]int64     // the menu bar's time filter per project, Unix ms (see ProjectService.SetSince)
 }
 
 func NewCore(store *project.Store, prefs *settings.Store) *Core {
 	git.SetExecutable(prefs.Get().GitPath)
-	c := &Core{store: store, settings: prefs, repos: map[string]*git.Repo{}, allowed: map[string]bool{}}
+	c := &Core{store: store, settings: prefs, repos: map[string]*git.Repo{}, allowed: map[string]bool{}, since: map[string]int64{}}
 	c.watcher = watch.New(func(root string) {
 		emit(EventRepoChanged, RepoEvent{Root: root})
 	})
@@ -155,6 +156,7 @@ func (c *Core) RemoveProject(root string) error {
 	c.watcher.Unwatch(root)
 	c.mu.Lock()
 	delete(c.repos, root)
+	delete(c.since, root)
 	c.mu.Unlock()
 	emit(EventProjectsChanged, root)
 	return nil

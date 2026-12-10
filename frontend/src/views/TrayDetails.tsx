@@ -5,7 +5,9 @@ import { ProjectService, RemoteService, WindowService, type ProjectDetails, type
 import type { CommitInfo } from "../../bindings/quickcommit/internal/git/models";
 import { BranchStatus } from "../components/BranchStatus";
 import { FileIcon } from "../components/FileTypeIcon";
+import { SINCE_PRESETS, formatSince } from "../components/changes/timeFilter";
 import { STATE_LABEL, baseName, relativeTime, shortPath } from "../format";
+import { Filter } from "../icons";
 import { errorMessage } from "../util";
 
 const STATUS_LETTER: Record<string, string> = { modified: "M", added: "A", deleted: "D", renamed: "R", untracked: "U", conflict: "C" };
@@ -24,6 +26,7 @@ type FetchState = { running: true } | { running: false; error?: string };
 export function TrayDetails() {
   const [shown, setShown] = useState<{ root: string; side: string; details: ProjectDetails } | null>(null);
   const [expanded, setExpanded] = useState(""); // the project whose changed files are all listed
+  const [picking, setPicking] = useState(""); // the project whose time filter choices are open
   const [fetches, setFetches] = useState<Record<string, FetchState>>({});
   const cache = useRef(new Map<string, ProjectDetails>());
   const want = useRef<TrayDetailsRequest>({ root: "", side: "left" }); // root "" once the details hide
@@ -42,6 +45,7 @@ export function TrayDetails() {
       want.current = req;
       if (!req.root) {
         setExpanded("");
+        setPicking("");
         return;
       }
       // Show what we have at once and refresh it behind.
@@ -95,6 +99,13 @@ export function TrayDetails() {
         onExpand={(on) => setExpanded(on ? shown.root : "")}
         fetch={fetches[shown.root]}
         onFetch={() => fetchNow(shown.root)}
+        picking={picking === shown.root}
+        onPick={(on) => setPicking(on ? shown.root : "")}
+        onSince={(since) => {
+          setPicking("");
+          // The backend says the project changed; the panel and these details reload.
+          ProjectService.SetSince(shown.root, since ?? 0).catch(() => {});
+        }}
       />
     </div>
   );
@@ -106,12 +117,19 @@ function DetailsBody({
   onExpand,
   fetch,
   onFetch,
+  picking,
+  onPick,
+  onSince,
 }: {
   details: ProjectDetails;
   expanded: boolean;
   onExpand: (on: boolean) => void;
   fetch: FetchState | undefined;
   onFetch: () => void;
+  /** The time filter's choices are open. */
+  picking: boolean;
+  onPick: (on: boolean) => void;
+  onSince: (since: number | null) => void;
 }) {
   const p = d.summary;
   const files = d.files ?? [];
@@ -121,6 +139,9 @@ function DetailsBody({
   const listed = expanded ? files : files.slice(0, COLLAPSED_FILES);
   const hidden = files.length - listed.length + d.moreFiles;
   const fetching = fetch?.running === true;
+  const since = p.since ?? 0;
+  const counts = (since > 0 && p.sinceCounts) || p;
+  const anyChanges = p.changes + p.untracked + p.conflicts > 0;
   return (
     <>
       <header className="td-head">
@@ -131,7 +152,7 @@ function DetailsBody({
         <div className="td-path muted">{shortPath(p.root)}</div>
         {!p.error && (
           <div className="td-actions">
-            <button className="primary" disabled={files.length === 0} onClick={() => WindowService.OpenCommitDialog(p.root)}>
+            <button className="primary" disabled={!anyChanges} onClick={() => WindowService.OpenCommitDialog(p.root)}>
               Commit…
             </button>
             <button disabled={fetching || d.remotes === 0} onClick={onFetch}>
@@ -185,15 +206,38 @@ function DetailsBody({
                   <span className="st-added">+{d.insertions}</span> <span className="st-conflict">−{d.deletions}</span>
                 </span>
               )}
+              {anyChanges && (
+                <button
+                  className={`td-since ${since > 0 ? "on" : ""}`}
+                  title="Show only files changed (modified, created or deleted) since a moment"
+                  aria-expanded={picking}
+                  onClick={() => onPick(!picking)}
+                >
+                  <Filter size={11} />
+                  {since > 0 ? `Since ${formatSince(since)}` : "All"}
+                </button>
+              )}
             </h4>
+            {picking && (
+              <div className="td-since-choices" role="group" aria-label="Show files changed since">
+                <button className={since === 0 ? "on" : ""} onClick={() => onSince(null)}>
+                  All
+                </button>
+                {SINCE_PRESETS.map((s) => (
+                  <button key={s.short} title={s.label} onClick={() => onSince(s.at())}>
+                    {s.short}
+                  </button>
+                ))}
+              </div>
+            )}
             {files.length === 0 ? (
-              <div className="muted">No local changes</div>
+              <div className="muted">{since > 0 && anyChanges ? `No files changed since ${formatSince(since)}` : "No local changes"}</div>
             ) : (
               <>
                 <div className="td-row small">
-                  {p.changes > 0 && <span className="st-modified">{p.changes} changed</span>}
-                  {p.untracked > 0 && <span className="st-untracked">{p.untracked} new</span>}
-                  {p.conflicts > 0 && <span className="st-conflict">{p.conflicts} conflicts</span>}
+                  {counts.changes > 0 && <span className="st-modified">{counts.changes} changed</span>}
+                  {counts.untracked > 0 && <span className="st-untracked">{counts.untracked} new</span>}
+                  {counts.conflicts > 0 && <span className="st-conflict">{counts.conflicts} conflicts</span>}
                 </div>
                 {listed.map((f) => (
                   <FileRow key={f.path} path={f.path} status={f.status} />
@@ -205,6 +249,14 @@ function DetailsBody({
                 )}
                 {expanded && hidden > 0 && <div className="td-more muted">+{hidden} more</div>}
               </>
+            )}
+            {since > 0 && d.olderFiles > 0 && (
+              <div className="small muted">
+                {d.olderFiles} older {d.olderFiles === 1 ? "file" : "files"} hidden ·{" "}
+                <button className="link small" onClick={() => onSince(null)}>
+                  Show all
+                </button>
+              </div>
             )}
           </section>
 

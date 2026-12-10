@@ -97,3 +97,27 @@ func looksBinary(b []byte) bool {
 	}
 	return bytes.IndexByte(head, 0) >= 0 || !utf8.Valid(b)
 }
+
+// NewFileLines counts the lines of untracked files, as `git diff` would
+// count them added: binary files and ones over MaxDiffBytes count none.
+// At most limit files are read.
+func (r *Repo) NewFileLines(paths []string, limit int) int {
+	n := 0
+	for i, p := range paths {
+		if i >= limit {
+			break
+		}
+		if !filepath.IsLocal(filepath.FromSlash(p)) {
+			continue
+		}
+		b, err := r.readWorktree(p)
+		if err != nil || len(b) == 0 || len(b) > MaxDiffBytes || looksBinary(b) {
+			continue
+		}
+		n += bytes.Count(b, []byte{'\n'})
+		if b[len(b)-1] != '\n' {
+			n++
+		}
+	}
+	return n
+}

@@ -5,7 +5,8 @@ import { FilesService, WindowService, type TrayDetailsRequest } from "../../bind
 import { useProjects } from "../api";
 import { BranchStatus } from "../components/BranchStatus";
 import { STATE_LABEL } from "../format";
-import { Folder } from "../icons";
+import { Filter, Folder } from "../icons";
+import { formatSince } from "../components/changes/timeFilter";
 import { isMac } from "../util";
 
 /** The menu bar panel: every project's branch and changes at a glance. */
@@ -26,11 +27,15 @@ export function TrayPanel() {
       <div ref={list} className="tray-list" onScroll={details.hide}>
         {projects?.length === 0 && <div className="empty">No projects yet. Open QuickCommit to add one.</div>}
         {projects?.map((p) => {
+          // With a time filter (set in the details), only the files changed since then.
+          const since = p.since ?? 0;
+          const n = (since > 0 && p.sinceCounts) || p;
           const counts = [
-            p.changes > 0 && <span key="c" className="st-modified">{p.changes} changed</span>,
-            p.untracked > 0 && <span key="u" className="st-untracked">{p.untracked} new</span>,
-            p.conflicts > 0 && <span key="x" className="st-conflict">{p.conflicts} conflicts</span>,
+            n.changes > 0 && <span key="c" className="st-modified">{n.changes} changed</span>,
+            n.untracked > 0 && <span key="u" className="st-untracked">{n.untracked} new</span>,
+            n.conflicts > 0 && <span key="x" className="st-conflict">{n.conflicts} conflicts</span>,
           ].filter(Boolean);
+          const anyChanges = p.changes + p.untracked + p.conflicts > 0;
           const open = () => WindowService.ShowProject(p.root);
           return (
             // A div, not a button: it holds the folder button.
@@ -76,7 +81,12 @@ export function TrayPanel() {
                   <>
                     <BranchStatus branch={p.branch} compact />
                     <span className="spacer" />
-                    {counts.length > 0 ? counts : <span className="muted">Clean</span>}
+                    {since > 0 && anyChanges && (
+                      <span className="tray-since muted" title={`Only files changed since ${formatSince(since)}`}>
+                        <Filter size={11} />
+                      </span>
+                    )}
+                    {counts.length > 0 ? counts : <span className="muted">{anyChanges ? `None since ${formatSince(since)}` : "Clean"}</span>}
                   </>
                 )}
               </div>

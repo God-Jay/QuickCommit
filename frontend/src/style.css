@@ -1245,6 +1245,35 @@ button.link.td-toggle { align-self: flex-start; height: 20px; padding: 0 0 0 38p
 .td-file .td-nowrap { max-width: 60%; overflow: hidden; text-overflow: ellipsis; }
 .td-more { font-size: 12px; padding-left: 38px; }
 .td-lines { font-weight: 500; font-variant-numeric: tabular-nums; }
+/* The time filter at the end of the Local changes heading, and its choices. */
+.td-since {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+  padding: 0 5px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+.td-since:hover { background: var(--hover); color: var(--text); }
+.td-since.on { border-color: var(--accent); color: var(--accent); }
+.td-since-choices { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 2px; }
+.td-since-choices button {
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: transparent;
+  font-size: 11px;
+}
+.td-since-choices button:hover { background: var(--hover); }
+.td-since-choices button.on { border-color: var(--accent); color: var(--accent); }
+.tray-item-bottom > span.tray-since { display: inline-flex; margin-right: -6px; }
 .td-commit + .td-commit { margin-top: 3px; }
 .td-hash { font-family: var(--mono); font-size: 11px; }
 

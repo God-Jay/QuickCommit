@@ -7,7 +7,7 @@ import { hasAction, runAction } from "../actions";
 import { hotkeyLabel, useHotkey } from "../hotkeys";
 import { ChangesTree } from "./ChangesTree";
 import { DiffView, type DiffViewHandle } from "./DiffView";
-import { CollapseAll, ExpandAll, FolderTree, Plus, Refresh } from "../icons";
+import { CollapseAll, ExpandAll, Filter, FolderTree, Plus, Refresh } from "../icons";
 import { allContainerIds, buildTree, checkedByDefault, dirPath, isCheckable, isRootId, nodeChanges, visibleRows, type Grouping, type Row, type TreeNode } from "../tree";
 import { confirm } from "../ui/confirm";
 import { showContextMenu, type MenuItem } from "../ui/ContextMenu";
@@ -744,7 +744,7 @@ export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted
                 aria-pressed={since !== null}
                 onClick={(e) => showTimeFilterMenu(e.currentTarget, since, setSince)}
               >
-                <FilterIcon />
+                <Filter />
               </button>
             </div>
             {since !== null && (
@@ -897,13 +897,6 @@ export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted
     </div>
   );
 }
-
-/** A funnel: the time filter. */
-const FilterIcon = () => (
-  <svg width={14} height={14} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M2.5 3h11L9.2 8.2v4.3l-2.4 1.2V8.2z" />
-  </svg>
-);
 
 const RollbackIcon = () => (
   <svg width={14} height={14} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

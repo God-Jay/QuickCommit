@@ -48,6 +48,15 @@ export interface AutoFetchFailure {
 }
 
 /**
+ * ChangeCounts counts changed files the way ProjectSummary does.
+ */
+export interface ChangeCounts {
+    "changes": number;
+    "untracked": number;
+    "conflicts": number;
+}
+
+/**
  * ChangesSpec is what a changes window shows: the changed files between two
  * revisions and the diff of the selected one.
  */
@@ -182,7 +191,7 @@ export interface ProjectDetails {
     "remotes": number;
 
     /**
-     * the changed files, conflicts first, up to detailsFiles
+     * the changed files (since Summary.Since), conflicts first, up to detailsFiles
      */
     "files": git$0.Change[] | null;
 
@@ -190,6 +199,11 @@ export interface ProjectDetails {
      * changed files left out of Files
      */
     "moreFiles": number;
+
+    /**
+     * changed files hidden by the time filter: changed before Summary.Since
+     */
+    "olderFiles": number;
 
     /**
      * lines added in tracked files, against HEAD
@@ -244,6 +258,13 @@ export interface ProjectSummary {
      * e.g. the folder was moved or deleted
      */
     "error"?: string;
+
+    /**
+     * Since is the menu bar's time filter (Unix ms; 0: none), and
+     * SinceCounts the changes made on disk at or after it.
+     */
+    "since"?: number;
+    "sinceCounts"?: ChangeCounts | null;
 }
 
 /**

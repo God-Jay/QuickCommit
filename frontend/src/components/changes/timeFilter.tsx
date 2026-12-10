@@ -26,22 +26,29 @@ export function formatSince(ms: number): string {
 
 const MINUTE = 60_000;
 
-/** The filter's menu, under the toolbar button. Presets are fixed moments, taken when chosen. */
+/** The preset moments, worked out when chosen (they don't move afterwards). */
+export const SINCE_PRESETS: { label: string; short: string; at: () => number }[] = [
+  { label: "Changed in the Last 15 Minutes", short: "15 min", at: () => Date.now() - 15 * MINUTE },
+  { label: "Changed in the Last Hour", short: "1 hour", at: () => Date.now() - 60 * MINUTE },
+  { label: "Changed in the Last 4 Hours", short: "4 hours", at: () => Date.now() - 240 * MINUTE },
+  {
+    label: "Changed Today",
+    short: "Today",
+    at: () => {
+      const d = new Date();
+      d.setHours(0, 0, 0, 0);
+      return d.getTime();
+    },
+  },
+];
+
+/** The filter's menu, under the toolbar button. */
 export function showTimeFilterMenu(anchor: HTMLElement, since: Since, set: (s: Since) => void) {
   const r = anchor.getBoundingClientRect();
-  const ago = (min: number) => () => set(Date.now() - min * MINUTE);
-  const today = () => {
-    const d = new Date();
-    d.setHours(0, 0, 0, 0);
-    set(d.getTime());
-  };
   const items: MenuItem[] = [
     { label: `${since === null ? "✓ " : ""}All Changes`, onClick: () => set(null) },
     { separator: true },
-    { label: "Changed in the Last 15 Minutes", onClick: ago(15) },
-    { label: "Changed in the Last Hour", onClick: ago(60) },
-    { label: "Changed in the Last 4 Hours", onClick: ago(240) },
-    { label: "Changed Today", onClick: today },
+    ...SINCE_PRESETS.map((p) => ({ label: p.label, onClick: () => set(p.at()) })),
     { separator: true },
     {
       label: "Changed Since…",

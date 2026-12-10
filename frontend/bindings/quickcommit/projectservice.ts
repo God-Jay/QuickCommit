@@ -51,6 +51,16 @@ export function Remove(root: string): $CancellablePromise<void> {
 }
 
 /**
+ * SetSince sets the menu bar's time filter for a project: its counts and
+ * details then take only the files changed on disk (modified, created or
+ * deleted) at or after since, in Unix ms; 0 clears it. It lasts until the
+ * app quits.
+ */
+export function SetSince(root: string, since: number): $CancellablePromise<void> {
+    return $Call.ByID(3139795426, root, since);
+}
+
+/**
  * SetTabs remembers the open tabs for the next start.
  */
 export function SetTabs(tabs: $models.TabState): $CancellablePromise<void> {

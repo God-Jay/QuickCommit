@@ -39,4 +39,6 @@ export const Home = ({ size = 14 }: P) => svg(size, <><path d="M2.5 7.5L8 3l5.5 
 export const CommitIcon = ({ size = 16 }: P) => svg(size, <><circle cx="8" cy="8" r="2.6" /><path d="M1.5 8h3.9" /><path d="M10.6 8h3.9" /></>);
 export const LogIcon = ({ size = 16 }: P) => svg(size, <><circle cx="4" cy="3.5" r="1.4" /><circle cx="4" cy="12.5" r="1.4" /><path d="M4 5v6" /><path d="M7.5 3.5h6" /><path d="M7.5 8h6" /><path d="M7.5 12.5h6" /></>);
 export const ProjectIcon = ({ size = 16 }: P) => svg(size, <><path d="M2 3h4l1.2 1.5H14V13H2z" /><path d="M2 6.5h12" /></>);
+/** A funnel: the time filter. */
+export const Filter = ({ size = 14 }: P) => svg(size, <path d="M2.5 3h11L9.2 8.2v4.3l-2.4 1.2V8.2z" />);
 export const More = ({ size = 14 }: P) => svg(size, <><circle cx="3.5" cy="8" r=".6" /><circle cx="8" cy="8" r=".6" /><circle cx="12.5" cy="8" r=".6" /></>);
