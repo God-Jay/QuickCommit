@@ -28,6 +28,9 @@ type Change struct {
 	OrigPath  string `json:"origPath,omitempty"` // previous path, for renames
 	Status    Status `json:"status"`
 	Submodule bool   `json:"submodule"`
+	// Time is when the change last happened on disk, in Unix milliseconds
+	// (see FillChangeTimes); 0 when not known or not asked for.
+	Time int64 `json:"time,omitempty"`
 }
 
 // Status lists every file whose working-tree content differs from HEAD.

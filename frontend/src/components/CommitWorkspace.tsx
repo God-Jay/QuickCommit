@@ -17,6 +17,7 @@ import { refreshChanges, registerWorkspace, rollbackPaths, rollbackSelection, sh
 import { changelistDialog, moveDialog, showDiffDialog, showPatchDialog } from "./changes/dialogs";
 import { toFileSelection, type Inclusion, type PartialSel } from "./changes/selection";
 import { ShelfView } from "./changes/ShelfView";
+import { changedSince, formatSince, showTimeFilterMenu, type Since } from "./changes/timeFilter";
 import "./changes/changes.css";
 
 const SUBJECT_LIMIT = 72;
@@ -59,6 +60,8 @@ export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted
   const [grouping, setGrouping] = usePersistentState<Grouping>("qc.grouping", "directory");
   const [leftWidth, setLeftWidth] = usePersistentState(`qc.leftWidth.${mode}`, 420);
   const [tab, setTab] = useState<"changes" | "shelf">("changes");
+  /** Time filter: only files changed on disk since then are shown, and only those can be committed. */
+  const [since, setSince] = useState<Since>(null);
 
   const draftKey = `qc.draft:${root}`;
   const [message, setMessage] = useState(() => localStorage.getItem(draftKey) ?? "");
@@ -173,7 +176,9 @@ export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted
 
   // ---- tree --------------------------------------------------------------
 
-  const roots = useMemo(() => buildTree(changes, grouping, lists?.lists, lists?.active), [changes, grouping, lists]);
+  const shown = useMemo(() => changedSince(changes, since), [changes, since]);
+  const hiddenCount = changes.length - shown.length;
+  const roots = useMemo(() => buildTree(shown, grouping, lists?.lists, lists?.active), [shown, grouping, lists]);
   const rows = useMemo(() => visibleRows(roots, collapsed), [roots, collapsed]);
   const allRows = useMemo(() => visibleRows(roots, new Set()), [roots]);
   const partialPaths = useMemo(() => new Set(partial.keys()), [partial]);
@@ -214,7 +219,8 @@ export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted
     });
   }, []);
 
-  const checkablePaths = useMemo(() => changes.filter(isCheckable).map((c) => c.path), [changes]);
+  // Only what the tree shows: files hidden by the time filter are never committed, even if checked before.
+  const checkablePaths = useMemo(() => shown.filter(isCheckable).map((c) => c.path), [shown]);
   const selectedCount = checkablePaths.filter((p) => checked.has(p)).length;
   const partialCount = checkablePaths.filter((p) => partial.has(p)).length;
   const hasHead = !!branch?.oid;
@@ -731,13 +737,39 @@ export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted
               <button className="icon-btn" title="Collapse all" onClick={() => setCollapsed(new Set(allContainerIds(roots).filter((id) => !isRootId(id))))}>
                 <CollapseAll />
               </button>
+              <span className="sep" />
+              <button
+                className={`icon-btn ${since !== null ? "active" : ""}`}
+                title={since !== null ? `Showing files changed since ${formatSince(since)}` : "Show only files changed since…"}
+                aria-pressed={since !== null}
+                onClick={(e) => showTimeFilterMenu(e.currentTarget, since, setSince)}
+              >
+                <FilterIcon />
+              </button>
             </div>
+            {since !== null && (
+              <div className="qc-time-filter" role="status">
+                <span>
+                  Changed since <strong>{formatSince(since)}</strong>
+                  {hiddenCount > 0 && <span className="muted"> · {hiddenCount} older {hiddenCount === 1 ? "file" : "files"} hidden</span>}
+                </span>
+                <span className="spacer" />
+                <button className="link" onClick={(e) => showTimeFilterMenu(e.currentTarget, since, setSince)}>
+                  Change
+                </button>
+                <button className="link" onClick={() => setSince(null)}>
+                  Show All
+                </button>
+              </div>
+            )}
 
             <div className="tree-wrap">
               {loadError ? (
                 <div className="empty error-text">{loadError}</div>
               ) : loaded && changes.length === 0 && (lists?.lists?.length ?? 0) <= 1 ? (
                 <div className="empty">No changes</div>
+              ) : loaded && since !== null && shown.length === 0 ? (
+                <div className="empty">No files changed since {formatSince(since)}</div>
               ) : (
                 <ChangesTree
                   rows={rows}
@@ -865,6 +897,13 @@ export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted
     </div>
   );
 }
+
+/** A funnel: the time filter. */
+const FilterIcon = () => (
+  <svg width={14} height={14} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M2.5 3h11L9.2 8.2v4.3l-2.4 1.2V8.2z" />
+  </svg>
+);
 
 const RollbackIcon = () => (
   <svg width={14} height={14} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

@@ -294,6 +294,12 @@ export interface Change {
     "origPath"?: string;
     "status": Status;
     "submodule": boolean;
+
+    /**
+     * Time is when the change last happened on disk, in Unix milliseconds
+     * (see FillChangeTimes); 0 when not known or not asked for.
+     */
+    "time"?: number;
 }
 
 /**

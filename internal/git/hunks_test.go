@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // commitEverything commits every file as the starting point of a test.
@@ -755,5 +756,44 @@ func TestExcludePaths(t *testing.T) {
 	b, _ = os.ReadFile(filepath.Join(r.GitDir, "info", "exclude"))
 	if !strings.Contains(string(b), "/wt-only.txt\n") {
 		t.Errorf("worktree exclude went elsewhere: %q", b)
+	}
+}
+
+func TestFillChangeTimes(t *testing.T) {
+	r := newRepo(t)
+	write(t, r, "keep.txt", "k\n")
+	write(t, r, "mod.txt", "m\n")
+	write(t, r, "gone.txt", "g\n")
+	write(t, r, "dir/sub/deep.txt", "d\n")
+	commitEverything(t, r)
+	start := time.Now().Add(-2 * time.Second).UnixMilli() // file systems round times
+	write(t, r, "mod.txt", "changed\n")
+	write(t, r, "new.txt", "n\n")
+	os.Remove(filepath.Join(r.Root, "gone.txt"))
+	os.RemoveAll(filepath.Join(r.Root, "dir")) // the folder is gone too
+	future := time.Now().Add(time.Hour)
+	write(t, r, "later.txt", "l\n")
+	os.Chtimes(filepath.Join(r.Root, "later.txt"), future, future)
+
+	changes, err := r.Status(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.FillChangeTimes(changes)
+	got := map[string]int64{}
+	for _, c := range changes {
+		got[c.Path] = c.Time
+	}
+	for _, p := range []string{"mod.txt", "new.txt", "gone.txt", "dir/sub/deep.txt"} {
+		if got[p] < start {
+			t.Errorf("%s: time %d is before the change (%d)", p, got[p], start)
+		}
+	}
+	// The later of the modification and status-change times.
+	if got["later.txt"] != future.UnixMilli() {
+		t.Errorf("later.txt: time %d, want its modification time %d", got["later.txt"], future.UnixMilli())
+	}
+	if _, ok := got["keep.txt"]; ok {
+		t.Error("unchanged file listed")
 	}
 }

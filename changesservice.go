@@ -35,6 +35,7 @@ func (s *ChangesService) Load(ctx context.Context, root string) (*LocalChanges, 
 	if err != nil {
 		return nil, err
 	}
+	r.FillChangeTimes(snap.Changes) // for the time filter
 	cl, err := changes.Load(r.GitDir, snap.Changes)
 	if err != nil {
 		return nil, err

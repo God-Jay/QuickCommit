@@ -72,6 +72,25 @@
   opacity: 0.45;
 }
 
+/* ---- time filter ---- */
+.qc-time-filter {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--selected-inactive);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.qc-time-filter > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.qc-time-filter .spacer { flex: 1; }
+
 .qc-diff-summary {
   color: var(--muted);
   font-size: 12px;
