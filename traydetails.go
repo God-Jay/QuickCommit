@@ -20,8 +20,9 @@ import (
 // while the pointer is on the project's row or on the details, and hide
 // shortly after it leaves both.
 //
-// The window is sized to the page's card plus a clear margin for its shadow;
-// the page and the window are transparent around the card.
+// The window is sized to the page's card plus a clear margin for its shadow
+// (but none to speak of on the panel's side); the page and the window are
+// transparent around the card.
 
 const (
 	trayDetailsWindowName = "tray-details"
@@ -31,7 +32,7 @@ const (
 
 	trayDetailsCard   = 320 // card width; keep in step with .tray-details-card
 	trayDetailsMargin = 8   // clear space around the card for its shadow; keep in step with the CSS
-	trayDetailsGap    = 8   // between the card and the panel
+	trayDetailsGap    = 3   // between the card and the panel; keep in step with the CSS
 	trayDetailsRowLip = 6   // the card's top sits this far above the row's top
 
 	// trayDetailsGrace is how long the pointer may be off both the row and
@@ -43,6 +44,10 @@ const (
 // TrayDetailsRequest is the project the details window should show.
 type TrayDetailsRequest struct {
 	Root string `json:"root"`
+	// Side is where the details are: "left" or "right" of the panel. The
+	// window's margin on the panel's side is only trayDetailsGap, so that it
+	// ends where the panel begins rather than covering its edge.
+	Side string `json:"side"`
 }
 
 func init() {
@@ -57,6 +62,7 @@ var trayDetails struct {
 	root  string // the project asked for; "" when hidden
 	onRow bool   // the pointer is on that project's row in the panel
 	rowY  int    // the row's top, in screen coordinates
+	right bool   // the details are right of the panel: no room on its left
 	card  application.Rect
 	gen   int // bumped on every hide, so a pointer tracker knows to stop
 
@@ -69,7 +75,7 @@ func newTrayDetails(app *application.App, panel *application.WebviewWindow) {
 	}
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:           trayDetailsWindowName,
-		Width:          trayDetailsCard + 2*trayDetailsMargin,
+		Width:          trayDetailsCard + trayDetailsMargin + trayDetailsGap,
 		Height:         400,
 		Frameless:      true,
 		Hidden:         true,
@@ -113,14 +119,23 @@ func (s *WindowService) TrayDetails(root string, top int) {
 	if win == nil || root == "" || !panel.IsVisible() {
 		return
 	}
-	_, py := panel.Position()
+	pb := panel.Bounds()
+	right := false
+	if scr, err := panel.GetScreen(); err == nil && scr != nil {
+		right = pb.X-trayDetailsGap-trayDetailsCard < scr.WorkArea.X
+	}
+	side := "left"
+	if right {
+		side = "right"
+	}
 
 	trayDetails.Lock()
 	trayDetails.root = root
 	trayDetails.onRow = true
-	trayDetails.rowY = py + top
+	trayDetails.rowY = pb.Y + top
+	trayDetails.right = right
 	trayDetails.Unlock()
-	emit(EventTrayDetails, TrayDetailsRequest{Root: root})
+	emit(EventTrayDetails, TrayDetailsRequest{Root: root, Side: side})
 }
 
 // LeaveTrayDetails is called when the pointer leaves a project's row. The
@@ -136,28 +151,32 @@ func (s *WindowService) LeaveTrayDetails() {
 // panel and shows it, if that project is still the one asked for.
 func (s *WindowService) ShowTrayDetails(root string, height int) {
 	trayDetails.Lock()
-	panel, win, want, rowY := trayDetails.panel, trayDetails.win, trayDetails.root, trayDetails.rowY
+	panel, win, want, rowY, right := trayDetails.panel, trayDetails.win, trayDetails.root, trayDetails.rowY, trayDetails.right
 	trayDetails.Unlock()
 	if win == nil || root == "" || root != want || height <= 0 || !panel.IsVisible() {
 		return
 	}
 	trayDetails.prepare.Do(func() { prepareTrayDetailsWindow(win) })
 
+	// The window: the card, trayDetailsMargin around it, except
+	// trayDetailsGap on the panel's side.
 	pb := panel.Bounds()
 	frame := application.Rect{
 		X:      pb.X - trayDetailsGap - trayDetailsCard - trayDetailsMargin,
 		Y:      rowY - trayDetailsRowLip - trayDetailsMargin,
-		Width:  trayDetailsCard + 2*trayDetailsMargin,
+		Width:  trayDetailsCard + trayDetailsMargin + trayDetailsGap,
 		Height: height + 2*trayDetailsMargin,
+	}
+	cardX := frame.X + trayDetailsMargin
+	if right {
+		frame.X = pb.X + pb.Width
+		cardX = frame.X + trayDetailsGap
 	}
 	if scr, err := panel.GetScreen(); err == nil && scr != nil {
 		wa := scr.WorkArea
-		if frame.X+trayDetailsMargin < wa.X {
-			frame.X = pb.X + pb.Width + trayDetailsGap - trayDetailsMargin
-		}
 		frame.Y = max(wa.Y, min(frame.Y, wa.Y+wa.Height-frame.Height))
 	}
-	card := application.Rect{X: frame.X + trayDetailsMargin, Y: frame.Y + trayDetailsMargin, Width: trayDetailsCard, Height: height}
+	card := application.Rect{X: cardX, Y: frame.Y + trayDetailsMargin, Width: trayDetailsCard, Height: height}
 
 	visible := win.IsVisible()
 	trayDetails.Lock()

@@ -17,7 +17,8 @@ import (
 type ProjectDetails struct {
 	Summary    ProjectSummary   `json:"summary"`
 	LastFetch  int64            `json:"lastFetch"`  // when the remotes were last fetched, Unix seconds; 0 if never
-	Files      []git.Change     `json:"files"`      // the first changed files, conflicts first
+	Remotes    int              `json:"remotes"`    // how many remotes there are to fetch from
+	Files      []git.Change     `json:"files"`      // the changed files, conflicts first, up to detailsFiles
 	MoreFiles  int              `json:"moreFiles"`  // changed files left out of Files
 	Insertions int              `json:"insertions"` // lines added in tracked files, against HEAD
 	Deletions  int              `json:"deletions"`  // lines removed in tracked files, against HEAD
@@ -29,7 +30,7 @@ type ProjectDetails struct {
 }
 
 const (
-	detailsFiles    = 8
+	detailsFiles    = 200 // the card shows the first few until expanded
 	detailsIncoming = 3
 	detailsRecent   = 5
 )
@@ -43,6 +44,9 @@ func (s *ProjectService) Details(ctx context.Context, root string) ProjectDetail
 	}
 	if fi, err := os.Stat(filepath.Join(r.GitDir, "FETCH_HEAD")); err == nil {
 		d.LastFetch = fi.ModTime().Unix()
+	}
+	if names, err := r.RemoteNames(ctx); err == nil {
+		d.Remotes = len(names)
 	}
 
 	files := append([]git.Change(nil), snap.Changes...)

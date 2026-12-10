@@ -1162,14 +1162,15 @@ html[data-view="tray"] body { background: var(--panel); }
 
 /* ---- details window beside the menu bar panel ---- */
 /* The window is transparent and fitted to the card plus an 8px margin for
-   its shadow (trayDetailsMargin in traydetails.go). */
+   its shadow (trayDetailsMargin in traydetails.go), but only 3px on the
+   panel's side (trayDetailsGap). */
 html[data-view="tray-details"],
 html[data-view="tray-details"] body { background: transparent; }
 .tray-details-card {
   position: absolute;
   top: 8px;
-  left: 8px;
   width: 320px; /* keep in step with trayDetailsCard in traydetails.go */
+  max-height: 560px; /* the rest scrolls */
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border);
@@ -1178,7 +1179,16 @@ html[data-view="tray-details"] body { background: transparent; }
   box-shadow: 0 2px 7px rgba(0, 0, 0, 0.18);
   overflow: hidden;
 }
-.td-head { padding: 10px 12px 8px; }
+.tray-details-card.side-left { left: 8px; }
+.tray-details-card.side-right { left: 3px; }
+.td-head { flex: none; padding: 10px 12px 8px; border-bottom: 1px solid var(--border); }
+.td-scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.td-scroll > .td-section:first-child { border-top: none; }
+.td-actions { display: flex; align-items: center; gap: 6px; margin-top: 8px; min-width: 0; }
+.td-actions button { flex: none; height: 24px; padding: 0 10px; }
+.td-actions button:active:not(:disabled) { filter: brightness(0.92); }
+.td-fetch-error { margin-top: 6px; max-height: 4.2em; overflow: hidden; white-space: pre-wrap; word-break: break-word; }
+button.link.td-toggle { align-self: flex-start; height: 20px; padding: 0 0 0 18px; color: var(--accent); font-size: 12px; }
 .td-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .td-title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .td-path { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Events, Window } from "@wailsio/runtime";
-import { RemoteService, type AuthPrompt } from "../../../bindings/quickcommit";
+import { RemoteService, WindowService, type AuthPrompt } from "../../../bindings/quickcommit";
 import { AskpassDone, AskpassPrompt } from "../../../bindings/events";
 import { Dialog, openDialog } from "../../ui/Dialog";
 import { baseName } from "../../format";
@@ -18,9 +18,14 @@ Window.Name()
 
 const open = new Map<number, () => void>();
 
+/** The menu bar's details window, which can't take keyboard input. */
+const TRAY_DETAILS_WINDOW = "tray-details";
+
 function shouldShow(p: AuthPrompt): boolean {
   const view = document.documentElement.dataset.view ?? "main";
-  if (view === "tray") return false;
+  if (view === "tray" || view === "tray-details") return false;
+  // The main window asks for the menu bar's details (a fetch from there).
+  if (p.window === TRAY_DETAILS_WINDOW) return view === "main";
   if (p.window) return myWindow === null ? view === "main" : p.window === myWindow;
   return view === "main";
 }
@@ -28,6 +33,7 @@ function shouldShow(p: AuthPrompt): boolean {
 Events.On(AskpassPrompt, (ev) => {
   const p = ev.data as AuthPrompt | undefined;
   if (!p || open.has(p.id) || !shouldShow(p)) return;
+  if (p.window === TRAY_DETAILS_WINDOW) WindowService.ShowProject(p.root).catch(() => {});
   let answered = false;
   const answer = (value: string | undefined) => {
     if (answered) return;

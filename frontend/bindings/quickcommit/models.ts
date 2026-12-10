@@ -177,7 +177,12 @@ export interface ProjectDetails {
     "lastFetch": number;
 
     /**
-     * the first changed files, conflicts first
+     * how many remotes there are to fetch from
+     */
+    "remotes": number;
+
+    /**
+     * the changed files, conflicts first, up to detailsFiles
      */
     "files": git$0.Change[] | null;
 
@@ -261,4 +266,11 @@ export interface TabState {
  */
 export interface TrayDetailsRequest {
     "root": string;
+
+    /**
+     * Side is where the details are: "left" or "right" of the panel. The
+     * window's margin on the panel's side is only trayDetailsGap, so that it
+     * ends where the panel begins rather than covering its edge.
+     */
+    "side": string;
 }
