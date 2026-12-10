@@ -31,6 +31,21 @@ export function DockChangesWindow(id: string, path: string): $CancellablePromise
 }
 
 /**
+ * HideTrayDetails hides the details window.
+ */
+export function HideTrayDetails(): $CancellablePromise<void> {
+    return $Call.ByID(2738047201);
+}
+
+/**
+ * LeaveTrayDetails is called when the pointer leaves a project's row. The
+ * details stay if it goes on to them.
+ */
+export function LeaveTrayDetails(): $CancellablePromise<void> {
+    return $Call.ByID(3350871442);
+}
+
+/**
  * OpenChangesWindow shows changed files and their diffs in a window of its
  * own: the spare one if it is loaded, else a new one.
  */
@@ -66,6 +81,24 @@ export function Quit(): $CancellablePromise<void> {
  */
 export function ShowProject(root: string): $CancellablePromise<void> {
     return $Call.ByID(355526461, root);
+}
+
+/**
+ * ShowTrayDetails is called by the details window whenever it has drawn root,
+ * with the height of its card: it fits the window to the card beside the
+ * panel and shows it, if that project is still the one asked for.
+ */
+export function ShowTrayDetails(root: string, height: number): $CancellablePromise<void> {
+    return $Call.ByID(2197223878, root, height);
+}
+
+/**
+ * TrayDetails asks the details window to show a project beside the menu bar
+ * panel: the pointer is on its row, whose top in the panel is top. The window
+ * shows itself (ShowTrayDetails) once it has drawn the project.
+ */
+export function TrayDetails(root: string, top: number): $CancellablePromise<void> {
+    return $Call.ByID(1015979881, root, top);
 }
 
 /**

@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import { ChangesWindow } from "./components/log/ChangesWindow";
 import { CommitDialog } from "./views/CommitDialog";
 import { MainApp } from "./views/MainApp";
+import { TrayDetails } from "./views/TrayDetails";
 import { TrayPanel } from "./views/TrayPanel";
 import { isMac, usePrefersDark } from "./util";
 import { UiHost } from "./ui/UiHost";
@@ -21,6 +22,7 @@ function Root() {
   let content;
   if (view === "commit" && root) content = <CommitDialog root={root} dark={dark} />;
   else if (view === "tray") content = <TrayPanel />;
+  else if (view === "tray-details") content = <TrayDetails />;
   else if (view === "changes") content = <ChangesWindow id={params.get("id") ?? ""} spare={params.get("spare") ?? ""} dark={dark} />;
   else content = <MainApp dark={dark} />;
   return (

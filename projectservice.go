@@ -65,26 +65,37 @@ func (s *ProjectService) List(ctx context.Context) []ProjectSummary {
 
 // Summary summarizes one project.
 func (s *ProjectService) Summary(ctx context.Context, root string) ProjectSummary {
-	name := root
+	return s.summary(ctx, root, s.name(root))
+}
+
+// name is a project's display name, or root if it isn't a project.
+func (s *ProjectService) name(root string) string {
 	for _, p := range s.core.store.List() {
 		if p.Root == root {
-			name = p.Name
+			return p.Name
 		}
 	}
-	return s.summary(ctx, root, name)
+	return root
 }
 
 func (s *ProjectService) summary(ctx context.Context, root, name string) ProjectSummary {
+	sum, _, _ := s.read(ctx, root, name)
+	return sum
+}
+
+// read summarizes a project and also returns the repository and the status
+// it was read from; both are nil when sum.Error is set.
+func (s *ProjectService) read(ctx context.Context, root, name string) (ProjectSummary, *git.Repo, *git.Snapshot) {
 	sum := ProjectSummary{Root: root, Name: name}
 	r, err := s.core.repo(ctx, root)
 	if err != nil {
 		sum.Error = err.Error()
-		return sum
+		return sum, nil, nil
 	}
 	snap, err := r.Snapshot(ctx)
 	if err != nil {
 		sum.Error = err.Error()
-		return sum
+		return sum, nil, nil
 	}
 	sum.Branch = snap.Branch
 	sum.State = r.State()
@@ -99,7 +110,7 @@ func (s *ProjectService) summary(ctx context.Context, root, name string) Project
 		}
 	}
 	sum.LastCommit, _ = r.LastCommit(ctx)
-	return sum
+	return sum, r, snap
 }
 
 // Choose asks for a folder and adds the repository in it. It returns the

@@ -43,7 +43,9 @@ export type {
     LogContaining,
     OpEvent,
     PatchSource,
+    ProjectDetails,
     ProjectSummary,
     RepoEvent,
-    TabState
+    TabState,
+    TrayDetailsRequest
 } from "./models.js";

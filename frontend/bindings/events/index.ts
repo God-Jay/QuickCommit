@@ -68,3 +68,8 @@ export const RepoChanged = "repo:changed";
  */
 export const SettingsChanged = "settings:changed";
 
+/**
+ * Name of the custom event "tray:details".
+ */
+export const TrayDetails = "tray:details";
+

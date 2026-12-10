@@ -323,11 +323,21 @@ func newTray(app *application.App, icon []byte) {
 		HideOnFocusLost: true,
 		URL:             "/?view=tray",
 		Windows:         application.WindowsWindow{HiddenOnTaskbar: true},
+		// A non-activating panel, as menu bar extras use: it takes keyboard
+		// focus and hover without activating the app. A normal window
+		// relies on the app being activated when the icon is clicked, which
+		// macOS doesn't always do (from an external display, the panel
+		// showed without focus until clicked).
+		Mac: application.MacWindow{
+			WindowClass:      application.MacWindowClassPanel,
+			PanelPreferences: application.MacPanelPreferences{NonActivating: true},
+		},
 	})
 	panel.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		panel.Hide()
 		e.Cancel()
 	})
+	newTrayDetails(app, panel)
 
 	menu := app.NewMenu()
 	menu.Add("Open QuickCommit").OnClick(func(*application.Context) { showMain() })

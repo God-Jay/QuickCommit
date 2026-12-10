@@ -164,6 +164,61 @@ export interface PatchSource {
 }
 
 /**
+ * ProjectDetails is what the menu bar panel shows beside a project while the
+ * pointer rests on it. Everything but Summary is best effort: a git call that
+ * fails leaves its part empty.
+ */
+export interface ProjectDetails {
+    "summary": ProjectSummary;
+
+    /**
+     * when the remotes were last fetched, Unix seconds; 0 if never
+     */
+    "lastFetch": number;
+
+    /**
+     * the first changed files, conflicts first
+     */
+    "files": git$0.Change[] | null;
+
+    /**
+     * changed files left out of Files
+     */
+    "moreFiles": number;
+
+    /**
+     * lines added in tracked files, against HEAD
+     */
+    "insertions": number;
+
+    /**
+     * lines removed in tracked files, against HEAD
+     */
+    "deletions": number;
+
+    /**
+     * upstream commits HEAD doesn't have, newest first
+     */
+    "incoming": git$0.CommitInfo[] | null;
+
+    /**
+     * the latest commits on HEAD
+     */
+    "recent": git$0.CommitInfo[] | null;
+
+    /**
+     * hashes of Recent commits the upstream doesn't have
+     */
+    "unpushed": string[] | null;
+    "stashes": number;
+
+    /**
+     * the newest stash, nil if none
+     */
+    "lastStash": git$0.Stash | null;
+}
+
+/**
  * ProjectSummary is what a home-screen card and the menu bar panel show.
  */
 export interface ProjectSummary {
@@ -199,4 +254,11 @@ export interface RepoEvent {
 export interface TabState {
     "open": string[] | null;
     "active": string;
+}
+
+/**
+ * TrayDetailsRequest is the project the details window should show.
+ */
+export interface TrayDetailsRequest {
+    "root": string;
 }

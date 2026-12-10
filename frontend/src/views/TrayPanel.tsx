@@ -1,12 +1,16 @@
-import { WindowService } from "../../bindings/quickcommit";
+import { useEffect, useRef } from "react";
+import { Events } from "@wailsio/runtime";
+import { TrayDetails as TrayDetailsEvent } from "../../bindings/events";
+import { WindowService, type TrayDetailsRequest } from "../../bindings/quickcommit";
 import { useProjects } from "../api";
 import { BranchStatus } from "../components/BranchStatus";
 import { STATE_LABEL } from "../format";
+import { isMac } from "../util";
 
 /** The menu bar panel: every project's branch and changes at a glance. */
 export function TrayPanel() {
   const { projects } = useProjects();
-
+  const details = useDetailsOnHover();
   return (
     <div className="tray">
       <header className="tray-header">
@@ -14,7 +18,7 @@ export function TrayPanel() {
         <span className="spacer" />
         <button onClick={() => WindowService.ShowProject("")}>Open</button>
       </header>
-      <div className="tray-list">
+      <div className="tray-list" onScroll={details.hide}>
         {projects?.length === 0 && <div className="empty">No projects yet. Open QuickCommit to add one.</div>}
         {projects?.map((p) => {
           const counts = [
@@ -23,7 +27,15 @@ export function TrayPanel() {
             p.conflicts > 0 && <span key="x" className="st-conflict">{p.conflicts} conflicts</span>,
           ].filter(Boolean);
           return (
-            <button key={p.root} className="tray-item" onClick={() => WindowService.ShowProject(p.root)} title={p.root}>
+            <button
+              key={p.root}
+              className="tray-item"
+              onClick={() => WindowService.ShowProject(p.root)}
+              onMouseEnter={(e) => details.enter(p.root, e.currentTarget)}
+              onMouseLeave={details.leave}
+              // The details window shows the path on macOS.
+              title={isMac ? undefined : p.root}
+            >
               <div className="tray-item-top">
                 <span className="tray-name">{p.name}</span>
                 {p.state && <span className="state-badge">{STATE_LABEL[p.state] ?? p.state}</span>}
@@ -45,4 +57,58 @@ export function TrayPanel() {
       </footer>
     </div>
   );
+}
+
+/** How long the pointer rests on a project before its details show. */
+const SHOW_DELAY = 250;
+
+/**
+ * Shows the details window beside the project under the pointer (macOS
+ * only). Once it is showing, moving to another project switches at once.
+ * The backend hides it when the pointer has left both the row and the
+ * details, and says so with an empty TrayDetails event.
+ */
+function useDetailsOnHover() {
+  const timer = useRef(0);
+  const showing = useRef(false);
+
+  useEffect(() => {
+    const offHidden = Events.On(TrayDetailsEvent, (ev) => {
+      if (!(ev.data as TrayDetailsRequest).root) showing.current = false;
+    });
+    // The backend hides the details window with the panel.
+    const reset = () => {
+      window.clearTimeout(timer.current);
+      showing.current = false;
+    };
+    window.addEventListener("blur", reset);
+    return () => {
+      offHidden();
+      window.removeEventListener("blur", reset);
+      window.clearTimeout(timer.current);
+    };
+  }, []);
+
+  const enter = (root: string, row: HTMLElement) => {
+    if (!isMac) return;
+    window.clearTimeout(timer.current);
+    const ask = () => {
+      showing.current = true;
+      WindowService.TrayDetails(root, Math.round(row.getBoundingClientRect().top));
+    };
+    if (showing.current) ask();
+    else timer.current = window.setTimeout(ask, SHOW_DELAY);
+  };
+  const leave = () => {
+    if (!isMac) return;
+    window.clearTimeout(timer.current);
+    WindowService.LeaveTrayDetails();
+  };
+  const hide = () => {
+    window.clearTimeout(timer.current);
+    if (!showing.current) return;
+    showing.current = false;
+    WindowService.HideTrayDetails();
+  };
+  return { enter, leave, hide };
 }

@@ -1160,6 +1160,54 @@ html[data-view="tray"] body { background: var(--panel); }
 .tray-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tray-item-bottom { font-size: 12px; gap: 10px; }
 
+/* ---- details window beside the menu bar panel ---- */
+/* The window is transparent and fitted to the card plus an 8px margin for
+   its shadow (trayDetailsMargin in traydetails.go). */
+html[data-view="tray-details"],
+html[data-view="tray-details"] body { background: transparent; }
+.tray-details-card {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: 320px; /* keep in step with trayDetailsCard in traydetails.go */
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 2px 7px rgba(0, 0, 0, 0.18);
+  overflow: hidden;
+}
+.td-head { padding: 10px 12px 8px; }
+.td-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.td-title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.td-path { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.td-section {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+}
+.td-section h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+}
+.td-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.td-ellipsis { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.td-nowrap { flex: none; white-space: nowrap; }
+.td-letter { flex: none; width: 12px; font-family: var(--mono); font-size: 11px; font-weight: 600; }
+.td-file .td-nowrap { max-width: 60%; overflow: hidden; text-overflow: ellipsis; }
+.td-more { font-size: 12px; padding-left: 18px; }
+.td-lines { font-weight: 500; font-variant-numeric: tabular-nums; }
+.td-commit + .td-commit { margin-top: 3px; }
+.td-hash { font-family: var(--mono); font-size: 11px; }
+
 .revision-diff {
   flex: 1;
   min-height: 0;

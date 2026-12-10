@@ -30,6 +30,13 @@ export function Choose(): $CancellablePromise<string> {
 }
 
 /**
+ * Details reads what the menu bar panel shows beside a project.
+ */
+export function Details(root: string): $CancellablePromise<$models.ProjectDetails> {
+    return $Call.ByID(415494222, root);
+}
+
+/**
  * List summarizes every project, in the order they were added.
  */
 export function List(): $CancellablePromise<$models.ProjectSummary[] | null> {
