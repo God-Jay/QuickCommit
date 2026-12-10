@@ -1,0 +1,121 @@
+name: macOS
+
+# Pushes and pull requests: build, test, and upload the app as a workflow artifact.
+# Tags like v1.2.3: additionally publish a GitHub Release with the .dmg and .zip.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  build:
+    # macOS 26 ships Xcode 26, whose actool compiles build/appicon.icon into Assets.car.
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install the Wails CLI matching go.mod
+        run: |
+          WAILS_VERSION=$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3)
+          go install "github.com/wailsapp/wails/v3/cmd/wails3@${WAILS_VERSION}"
+          wails3 version
+
+      - name: Work out the version
+        id: version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' build/darwin/Info.plist)-${GITHUB_SHA:0:7}"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Stamp the version into Info.plist
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" build/darwin/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $VERSION" build/darwin/Info.plist
+
+      - name: Build the universal app bundle
+        run: wails3 task darwin:package:universal
+
+      - name: Run tests
+        # The root package embeds frontend/dist, so tests run after the build.
+        run: |
+          git config --global user.name "CI"
+          git config --global user.email "ci@example.com"
+          go test ./...
+
+      - name: Create the DMG and ZIP
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          wails3 task darwin:create:dmg
+          lipo -info bin/quickcommit.app/Contents/MacOS/quickcommit
+          mkdir -p dist
+          mv bin/quickcommit.dmg "dist/QuickCommit-${VERSION}-macos-universal.dmg"
+          ditto -c -k --keepParent bin/quickcommit.app "dist/QuickCommit-${VERSION}-macos-universal.zip"
+          (cd dist && shasum -a 256 * > SHA256SUMS.txt)
+          ls -l dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: QuickCommit-${{ steps.version.outputs.version }}-macos
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          PRERELEASE=""
+          if [[ "$TAG" == *-* ]]; then PRERELEASE="--prerelease"; fi
+          gh release create "$TAG" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --title "QuickCommit ${TAG#v}" \
+            --generate-notes \
+            $PRERELEASE \
+            --notes "Universal build for Apple Silicon and Intel Macs, macOS 12 or later.
+
+          The app is ad-hoc signed, not notarized. If macOS says it is damaged or cannot be opened, move it to /Applications and run:
+
+          \`\`\`
+          xattr -dr com.apple.quarantine /Applications/quickcommit.app
+          \`\`\`"
