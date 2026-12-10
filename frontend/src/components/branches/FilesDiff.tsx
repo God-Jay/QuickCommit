@@ -26,12 +26,24 @@ export function FileRow({ change, selected, onClick, indent = 0 }: { change: Cha
   );
 }
 
-/** One commit row: short hash, subject, author and age. */
-export function CommitRow({ commit, selected, onClick, prefix }: { commit: CommitInfo; selected?: boolean; onClick?: () => void; prefix?: React.ReactNode }) {
+/** One commit row: short hash (unless hash is false), subject, author and age. */
+export function CommitRow({
+  commit,
+  selected,
+  onClick,
+  prefix,
+  hash = true,
+}: {
+  commit: CommitInfo;
+  selected?: boolean;
+  onClick?: () => void;
+  prefix?: React.ReactNode;
+  hash?: boolean; // show the short hash
+}) {
   return (
     <div className={`bp-row ${selected ? "selected" : ""}`} onClick={onClick} title={`${commit.hash}\n${commit.author} <${commit.email}>`}>
       {prefix}
-      <span className="bp-hash">{short(commit.hash)}</span>
+      {hash && <span className="bp-hash">{short(commit.hash)}</span>}
       <span className="bp-name">{commit.subject}</span>
       <span className="bp-dim">
         {commit.author} · {relativeTime(commit.time)}

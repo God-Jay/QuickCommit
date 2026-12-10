@@ -222,6 +222,7 @@ function PushDialog({ root, info, upTo, close }: { root: string; info: PushTarge
                 <div key={c.hash}>
                   <CommitRow
                     commit={c}
+                    hash={false}
                     selected={selected?.key === c.hash && !files}
                     onClick={() => toggle(c)}
                     prefix={<span className={`rm-twisty ${files !== undefined ? "open" : ""}`}>›</span>}
