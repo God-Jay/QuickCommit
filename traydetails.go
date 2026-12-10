@@ -88,9 +88,10 @@ func newTrayDetails(app *application.App, panel *application.WebviewWindow) {
 			// A truly borderless window. The default frameless window keeps
 			// AppKit's titled frame for its rounded corners, and that frame
 			// paints an opaque background over the whole window.
-			CornerType:  application.MacWindowCornerTypeSquare,
-			WindowLevel: application.MacWindowLevelPopUpMenu,
-			WindowClass: application.MacWindowClassPanel,
+			CornerType:         application.MacWindowCornerTypeSquare,
+			WindowLevel:        application.MacWindowLevelPopUpMenu,
+			WindowClass:        application.MacWindowClassPanel,
+			CollectionBehavior: trayCollectionBehavior,
 			PanelPreferences: application.MacPanelPreferences{
 				NonActivating: true,
 			},

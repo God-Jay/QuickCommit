@@ -337,6 +337,15 @@ func newMainWindow(app *application.App) *application.WebviewWindow {
 	return w
 }
 
+// trayCollectionBehavior lets the menu bar panel and its details show in
+// whatever Space is current, over a full-screen app too, as menu bar extras
+// do. Without it they belong to the desktop Space they were made in, and
+// clicking the icon from a full-screen app showed them only there.
+const trayCollectionBehavior = application.MacWindowCollectionBehaviorCanJoinAllSpaces |
+	application.MacWindowCollectionBehaviorFullScreenAuxiliary |
+	application.MacWindowCollectionBehaviorTransient |
+	application.MacWindowCollectionBehaviorIgnoresCycle
+
 func newTray(app *application.App, icon []byte) {
 	panel := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:            trayWindowName,
@@ -356,8 +365,9 @@ func newTray(app *application.App, icon []byte) {
 		// macOS doesn't always do (from an external display, the panel
 		// showed without focus until clicked).
 		Mac: application.MacWindow{
-			WindowClass:      application.MacWindowClassPanel,
-			PanelPreferences: application.MacPanelPreferences{NonActivating: true},
+			WindowClass:        application.MacWindowClassPanel,
+			PanelPreferences:   application.MacPanelPreferences{NonActivating: true},
+			CollectionBehavior: trayCollectionBehavior,
 		},
 	})
 	panel.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
