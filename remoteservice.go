@@ -246,6 +246,16 @@ func (s *RemoteService) Outgoing(ctx context.Context, root, source, remote, targ
 	return r.OutgoingCommits(ctx, source, remote, target, 1000)
 }
 
+// OutgoingChanges lists the files pushing source ("" = HEAD) to
+// remote/target would change, all outgoing commits together.
+func (s *RemoteService) OutgoingChanges(ctx context.Context, root, source, remote, target string) (*git.OutgoingChanges, error) {
+	r, err := s.core.Repo(ctx, root)
+	if err != nil {
+		return nil, err
+	}
+	return r.OutgoingChanges(ctx, source, remote, target)
+}
+
 // Push pushes to a remote branch. Force push (always --force-with-lease)
 // is refused for protected branches.
 func (s *RemoteService) Push(ctx context.Context, root string, opts git.PushOptions) (*git.PushResult, error) {

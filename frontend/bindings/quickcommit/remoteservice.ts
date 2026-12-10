@@ -87,6 +87,14 @@ export function Outgoing(root: string, source: string, remote: string, target: s
 }
 
 /**
+ * OutgoingChanges lists the files pushing source ("" = HEAD) to
+ * remote/target would change, all outgoing commits together.
+ */
+export function OutgoingChanges(root: string, source: string, remote: string, target: string): $CancellablePromise<git$0.OutgoingChanges | null> {
+    return $Call.ByID(795132550, root, source, remote, target);
+}
+
+/**
  * Pull fetches and merges or rebases a remote branch into the current one.
  */
 export function Pull(root: string, opts: git$0.PullOptions): $CancellablePromise<git$0.IntegrateResult | null> {

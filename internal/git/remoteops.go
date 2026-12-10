@@ -371,6 +371,68 @@ func (r *Repo) OutgoingCommits(ctx context.Context, source, remote, target strin
 	return parseLog(string(out)), nil
 }
 
+// OutgoingChanges is what pushing source to remote/target changes, all
+// commits together: the files that differ between From and source.
+type OutgoingChanges struct {
+	From    string   `json:"from"` // "" when there is nothing to push
+	Changes []Change `json:"changes"`
+}
+
+// OutgoingChanges diffs source against where its outgoing commits start:
+// the merge base with remote/target when that branch exists, else the
+// parent of the oldest commit not on any remote (the empty tree when that
+// commit is a root).
+func (r *Repo) OutgoingChanges(ctx context.Context, source, remote, target string) (*OutgoingChanges, error) {
+	if source == "" {
+		source = "HEAD"
+	}
+	if err := checkRev(source); err != nil {
+		return nil, err
+	}
+	res := &OutgoingChanges{Changes: []Change{}}
+	if !r.HasHead(ctx) {
+		return res, nil
+	}
+	from, err := r.outgoingBase(ctx, source, remote, target)
+	if err != nil || from == "" {
+		return res, err
+	}
+	changes, err := r.RangeChanges(ctx, from, source)
+	if err != nil {
+		return nil, err
+	}
+	res.From, res.Changes = from, changes
+	return res, nil
+}
+
+func (r *Repo) outgoingBase(ctx context.Context, source, remote, target string) (string, error) {
+	ref := "refs/remotes/" + remote + "/" + target
+	exclude := "--remotes"
+	if remote != "" && target != "" && r.RefExists(ctx, ref) {
+		if out, err := r.gitEn(ctx, "merge-base", source, ref); err == nil {
+			base := strings.TrimSpace(string(out))
+			if head, _ := r.ResolveCommit(ctx, source); base == head {
+				return "", nil // source is already on remote/target
+			}
+			return base, nil
+		}
+		exclude = ref // unrelated histories: start from the oldest outgoing commit
+	}
+	out, err := r.gitEn(ctx, "rev-list", "--topo-order", "--reverse", "--parents", source, "--not", exclude, "--")
+	if err != nil {
+		return "", err
+	}
+	first, _, _ := strings.Cut(string(out), "\n")
+	f := strings.Fields(first)
+	switch {
+	case len(f) == 0:
+		return "", nil
+	case len(f) == 1:
+		return r.emptyTreeID(ctx)
+	}
+	return f[1], nil
+}
+
 // UpdateOptions is how Update Project integrates the upstream.
 type UpdateOptions struct {
 	Rebase bool `json:"rebase"` // else merge

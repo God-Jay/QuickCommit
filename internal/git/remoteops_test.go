@@ -127,6 +127,26 @@ func TestFetchPullAndOutgoing(t *testing.T) {
 	if err != nil || len(out) != 2 {
 		t.Fatalf("outgoing without remote branch = %+v, %v", out, err)
 	}
+	paths := func(oc *OutgoingChanges) []string {
+		var p []string
+		for _, c := range oc.Changes {
+			p = append(p, c.Path)
+		}
+		return p
+	}
+	// All outgoing commits together, from the commit before the oldest one.
+	oc, err := a.OutgoingChanges(ctx, "", "origin", "topic")
+	if err != nil || oc.From != rev(t, a, "origin/main") || !reflect.DeepEqual(paths(oc), []string{"c.txt", "e.txt"}) {
+		t.Fatalf("outgoing changes without remote branch = %+v, %v", oc, err)
+	}
+	// From the merge base when the remote branch exists.
+	oc, err = a.OutgoingChanges(ctx, "", "origin", "main")
+	if err != nil || oc.From != rev(t, a, "origin/main") || !reflect.DeepEqual(paths(oc), []string{"c.txt", "e.txt"}) {
+		t.Fatalf("outgoing changes = %+v, %v", oc, err)
+	}
+	if oc, err = a.OutgoingChanges(ctx, "origin/main", "origin", "main"); err != nil || oc.From != "" || len(oc.Changes) != 0 {
+		t.Fatalf("nothing to push = %+v, %v", oc, err)
+	}
 
 	// Merge pull with a conflict leaves the repository mid-merge.
 	sh(t, a.Root, "git", "switch", "-q", "main")
@@ -137,6 +157,16 @@ func TestFetchPullAndOutgoing(t *testing.T) {
 	res, err = a.Pull(ctx, nil, nil, PullOptions{Remote: "origin", Branch: "main"})
 	if err != nil || res.Status != "conflicts" || a.State() != StateMerging {
 		t.Fatal(res, err)
+	}
+}
+
+func TestOutgoingChangesFromRoot(t *testing.T) {
+	r := newRepo(t)
+	commitFile(t, r, "a.txt", "a\n", "first")
+	commitFile(t, r, "b.txt", "b\n", "second")
+	oc, err := r.OutgoingChanges(ctx, "", "origin", "main")
+	if err != nil || len(oc.Changes) != 2 || oc.Changes[0].Status != StatusAdded || oc.Changes[1].Status != StatusAdded {
+		t.Fatalf("first push = %+v, %v", oc, err)
 	}
 }
 

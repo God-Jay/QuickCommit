@@ -1139,6 +1139,18 @@ export interface NewBranchOptions {
 }
 
 /**
+ * OutgoingChanges is what pushing source to remote/target changes, all
+ * commits together: the files that differ between From and source.
+ */
+export interface OutgoingChanges {
+    /**
+     * "" when there is nothing to push
+     */
+    "from": string;
+    "changes": Change[] | null;
+}
+
+/**
  * PatchOptions selects what Create Patch exports: committed changes when
  * Commits is set, otherwise the local changes of Paths (all when empty).
  */

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { BranchService, RemoteService } from "../../../bindings/quickcommit";
-import type { Change, CommitInfo, PushOptions, PushTarget } from "../../../bindings/quickcommit/internal/git/models";
+import type { Change, CommitInfo, OutgoingChanges, PushOptions, PushTarget } from "../../../bindings/quickcommit/internal/git/models";
 import { hotkeyLabel } from "../../hotkeys";
 import { getSettings } from "../../settings";
 import { confirm } from "../../ui/confirm";
@@ -39,6 +39,20 @@ export async function openPushDialog(root: string, opts?: PushDialogOptions) {
   await openDialog<void>((close) => <PushDialog root={root} info={info!} upTo={opts?.upTo} close={close} />);
 }
 
+const BRANCH_KEY = "branch";
+
+/** The file whose diff is shown: under the branch row (all commits) or under one commit. */
+interface Selection {
+  key: string; // BRANCH_KEY or a commit hash
+  from: string;
+  to: string;
+  change: Change;
+}
+
+function commitSelection(c: CommitInfo, change: Change): Selection {
+  return { key: c.hash, from: c.parents?.[0] ?? "", to: c.hash, change };
+}
+
 function PushDialog({ root, info, upTo, close }: { root: string; info: PushTarget; upTo?: string; close: () => void }) {
   const dark = usePrefersDark();
   const [remote, setRemote] = useState(info.remote);
@@ -46,7 +60,10 @@ function PushDialog({ root, info, upTo, close }: { root: string; info: PushTarge
   const [commits, setCommits] = useState<CommitInfo[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Record<string, Change[] | null>>({});
-  const [selected, setSelected] = useState<{ commit: CommitInfo; change: Change } | null>(null);
+  // All outgoing commits together, shown under the branch row.
+  const [all, setAll] = useState<OutgoingChanges | null>(null);
+  const [allOpen, setAllOpen] = useState(true);
+  const [selected, setSelected] = useState<Selection | null>(null);
   const [tags, setTags] = useState("");
   const [force, setForce] = useState(false);
   const [targetExists, setTargetExists] = useState(true);
@@ -61,12 +78,24 @@ function PushDialog({ root, info, upTo, close }: { root: string; info: PushTarge
   useEffect(() => {
     let stale = false;
     const t = setTimeout(() => {
-      Promise.all([RemoteService.Outgoing(root, source, remote, target.trim()), BranchService.RefExists(root, `refs/remotes/${remote}/${target.trim()}`)])
-        .then(([c, exists]) => {
+      Promise.all([
+        RemoteService.Outgoing(root, source, remote, target.trim()),
+        RemoteService.OutgoingChanges(root, source, remote, target.trim()),
+        BranchService.RefExists(root, `refs/remotes/${remote}/${target.trim()}`),
+      ])
+        .then(([c, a, exists]) => {
           if (stale) return;
           setCommits(c ?? []);
+          setAll(a);
           setTargetExists(exists);
           setLoadError(null);
+          // Show the branch's files first, as GoLand does; keep the file shown if it is still there.
+          const files = a?.changes ?? [];
+          setSelected((sel) => {
+            if (sel && sel.key !== BRANCH_KEY) return sel;
+            const change = files.find((f) => f.path === sel?.change.path) ?? files[0];
+            return change ? { key: BRANCH_KEY, from: a!.from, to: source, change } : null;
+          });
         })
         .catch((err) => !stale && setLoadError(errorMessage(err)));
     }, 200);
@@ -86,7 +115,7 @@ function PushDialog({ root, info, upTo, close }: { root: string; info: PushTarge
     try {
       const files = (await BranchService.Changes(root, c.parents?.[0] ?? "", c.hash)) ?? [];
       setExpanded((e) => ({ ...e, [c.hash]: files }));
-      if (!selected && files[0]) setSelected({ commit: c, change: files[0] });
+      if (!selected && files[0]) setSelected(commitSelection(c, files[0]));
     } catch {
       setExpanded((e) => ({ ...e, [c.hash]: [] }));
     }
@@ -112,6 +141,7 @@ function PushDialog({ root, info, upTo, close }: { root: string; info: PushTarge
 
   const title = upTo ? `Push Commits up to ${upTo.slice(0, 8)}` : `Push ${info.branch}`;
   const n = commits?.length ?? 0;
+  const allFiles = all?.changes ?? [];
   return (
     <Dialog
       title={title}
@@ -161,13 +191,38 @@ function PushDialog({ root, info, upTo, close }: { root: string; info: PushTarge
             {loadError && <div className="bp-empty error-text">{loadError}</div>}
             {!commits && !loadError && <div className="bp-empty">Loading…</div>}
             {commits && n === 0 && <div className="bp-empty">Nothing to push: {remote}/{target} already has these commits.</div>}
+            {commits && n > 0 && (
+              <div>
+                <div className={`bp-row ${selected?.key === BRANCH_KEY && !allOpen ? "selected" : ""}`} onClick={() => setAllOpen(!allOpen)} title="All files the push changes">
+                  <span className={`rm-twisty ${allOpen ? "open" : ""}`}>›</span>
+                  <span className="rm-source">{upTo ? upTo.slice(0, 8) : info.branch}</span>
+                  <span className="bp-name">
+                    → {remote} : {target.trim()}
+                  </span>
+                  <span className="bp-dim">
+                    {all ? `${allFiles.length} ${allFiles.length === 1 ? "file" : "files"} · ` : ""}
+                    {n} {n === 1 ? "commit" : "commits"}
+                  </span>
+                </div>
+                {allOpen &&
+                  allFiles.map((f) => (
+                    <FileRow
+                      key={f.path}
+                      change={f}
+                      indent={20}
+                      selected={selected?.key === BRANCH_KEY && selected.change.path === f.path}
+                      onClick={() => setSelected({ key: BRANCH_KEY, from: all!.from, to: source, change: f })}
+                    />
+                  ))}
+              </div>
+            )}
             {commits?.map((c) => {
               const files = expanded[c.hash];
               return (
                 <div key={c.hash}>
                   <CommitRow
                     commit={c}
-                    selected={selected?.commit.hash === c.hash && !files}
+                    selected={selected?.key === c.hash && !files}
                     onClick={() => toggle(c)}
                     prefix={<span className={`rm-twisty ${files !== undefined ? "open" : ""}`}>›</span>}
                   />
@@ -177,8 +232,8 @@ function PushDialog({ root, info, upTo, close }: { root: string; info: PushTarge
                       key={f.path}
                       change={f}
                       indent={20}
-                      selected={selected?.commit.hash === c.hash && selected.change.path === f.path}
-                      onClick={() => setSelected({ commit: c, change: f })}
+                      selected={selected?.key === c.hash && selected.change.path === f.path}
+                      onClick={() => setSelected(commitSelection(c, f))}
                     />
                   ))}
                 </div>
@@ -187,9 +242,9 @@ function PushDialog({ root, info, upTo, close }: { root: string; info: PushTarge
           </div>
           <div className="bp-diff">
             {selected ? (
-              <RevisionDiff root={root} path={selected.change.path} dark={dark} {...diffSides(selected.change, selected.commit.parents?.[0] ?? "", selected.commit.hash)} />
+              <RevisionDiff root={root} path={selected.change.path} dark={dark} {...diffSides(selected.change, selected.from, selected.to)} />
             ) : (
-              <div className="diff-placeholder">{n > 0 ? "Expand a commit to see its files" : ""}</div>
+              <div className="diff-placeholder">{n > 0 ? "Select a file to see its diff" : ""}</div>
             )}
           </div>
         </div>
