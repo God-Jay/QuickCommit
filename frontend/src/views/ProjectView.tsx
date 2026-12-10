@@ -36,6 +36,7 @@ export function ProjectView({ project, active, dark, barSlot }: Props) {
   const bottom = toolWindows.filter((t) => t.side === "bottom");
   const leftDef = left.find((t) => t.id === leftTool);
   const bottomDef = bottom.find((t) => t.id === bottomTool);
+  const closedDef = left.find((t) => t.renderClosed);
 
   const toggle = useCallback(
     (id: string, show?: boolean) => {
@@ -53,9 +54,15 @@ export function ProjectView({ project, active, dark, barSlot }: Props) {
   // toolwindow.show(root, id) from other features, e.g. "show this commit in the Log".
   const toggleRef = useRef(toggle);
   toggleRef.current = toggle;
+  const leftToolRef = useRef(leftTool);
+  leftToolRef.current = leftTool;
   useEffect(() => {
     const prev = toolWindowOpeners.get(root);
-    toolWindowOpeners.set(root, (id, show) => toggleRef.current(id, show));
+    toolWindowOpeners.set(root, (id, show) => {
+      if (id !== EDITOR) toggleRef.current(id, show);
+      // With no left window open the open files already fill the main area.
+      else if (leftToolRef.current !== null) toggleRef.current("project", true);
+    });
     return () => {
       if (prev) toolWindowOpeners.set(root, prev);
       else toolWindowOpeners.delete(root);
@@ -118,17 +125,23 @@ export function ProjectView({ project, active, dark, barSlot }: Props) {
       <div className="project-body">
         <nav className="stripe" aria-label="Tool windows">
           {left.map((t) => (
-            <ToolButton key={t.id} def={t} activeId={leftTool} active={active} onToggle={toggle} />
+            <ToolButton key={t.id} def={t} ctx={ctx} activeId={leftTool} onToggle={toggle} />
           ))}
           <span className="spacer" />
           {bottom.map((t) => (
-            <ToolButton key={t.id} def={t} activeId={bottomTool} active={active} onToggle={toggle} />
+            <ToolButton key={t.id} def={t} ctx={ctx} activeId={bottomTool} onToggle={toggle} />
           ))}
         </nav>
 
         <div className="project-content">
           <div className="upper">
-            {leftDef ? leftDef.render({ ...ctx, visible: true }) : <div className="empty placeholder">Open a tool window from the left edge.</div>}
+            {leftDef ? (
+              leftDef.render({ ...ctx, visible: true })
+            ) : closedDef?.renderClosed ? (
+              closedDef.renderClosed(ctx)
+            ) : (
+              <div className="empty placeholder">Open a tool window from the left edge.</div>
+            )}
           </div>
           {bottomDef && (
             <>
@@ -148,13 +161,19 @@ export function ProjectView({ project, active, dark, barSlot }: Props) {
 const toolWindowOpeners = new Map<string, (id: string, show: boolean) => void>();
 registerAction("toolwindow.show", (root: string, id: string) => toolWindowOpeners.get(root)?.(id, true));
 registerAction("toolwindow.hide", (root: string, id: string) => toolWindowOpeners.get(root)?.(id, false));
+/** Not a tool window: the open files, which fill the main area while no left window is open. */
+const EDITOR = "editor";
+registerAction("editor.show", (root: string) => toolWindowOpeners.get(root)?.(EDITOR, true));
 
-function ToolButton({ def, activeId, active, onToggle }: { def: ToolWindowDef; activeId: string | null; active: boolean; onToggle: (id: string) => void }) {
-  useHotkey(def.hotkey, () => onToggle(def.id), active);
-  const label = def.hotkey ? `${def.title} (${hotkeyLabel(def.hotkey)})` : def.title;
+function ToolButton({ def, ctx, activeId, onToggle }: { def: ToolWindowDef; ctx: ProjectContext; activeId: string | null; onToggle: (id: string) => void }) {
+  useHotkey(def.hotkey, () => onToggle(def.id), ctx.active);
+  const open = activeId === def.id;
+  const badge = open ? null : (def.badge?.(ctx) ?? null);
+  const label = (def.hotkey ? `${def.title} (${hotkeyLabel(def.hotkey)})` : def.title) + (badge ? `\n${badge.title}` : "");
   return (
-    <button className={`stripe-btn ${activeId === def.id ? "active" : ""}`} title={label} aria-pressed={activeId === def.id} onClick={() => onToggle(def.id)}>
+    <button className={`stripe-btn ${open ? "active" : ""}`} title={label} aria-pressed={open} onClick={() => onToggle(def.id)}>
       {def.icon}
+      {badge && <span className={`stripe-badge ${badge.tone ?? ""}`}>{badge.text}</span>}
     </button>
   );
 }

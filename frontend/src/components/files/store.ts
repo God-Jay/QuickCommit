@@ -80,10 +80,10 @@ export function openViewerTab(root: string, path: string, o: OpenOptions = {}) {
   if (!o.rev) addRecent(root, path);
 }
 
-/** openViewerTab, then brings the Project tool window up. */
+/** openViewerTab, then brings the open files up (the Project tool window, or the editor alone while its tree is hidden). */
 export function showInViewer(root: string, path: string, o: OpenOptions = {}) {
   openViewerTab(root, path, o);
-  runAction("toolwindow.show", root, "project");
+  runAction("editor.show", root);
 }
 
 export function closeViewerTabs(root: string, keys: string[]) {

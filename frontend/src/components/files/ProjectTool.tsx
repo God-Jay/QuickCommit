@@ -13,7 +13,8 @@ import { FileViewer } from "./FileViewer";
 import { DotFolderIcon, LocateIcon, SearchIcon } from "./icons";
 import { openFindInFiles } from "./FindInFiles";
 import { openGoToFile } from "./QuickOpen";
-import { allDirs, closeViewerTabs, COLLAPSE_ALL_KEY, EXPAND_ALL_KEY, filesStore, parentDirs, setAnnotate, useFileList, useShowDotDirs, type FileList, type ViewerTab } from "./store";
+import { allDirs, closeViewerTabs, COLLAPSE_ALL_KEY, EXPAND_ALL_KEY, filesStore, getFileList, parentDirs, setAnnotate, setShowDotDirs, useFileList, useShowDotDirs, type FileList, type ViewerTab } from "./store";
+import { runAction } from "../../actions";
 import "./actions";
 import "./files.css";
 
@@ -33,6 +34,7 @@ export function ProjectTool({ root, rootName, active, dark }: Props) {
   const [treeWidth, setTreeWidth] = usePersistentState("qc.hf.treeWidth", 300);
   const [showDotDirs, setShowDotDirs] = useShowDotDirs();
   const activeTab = state.tabs.find((t) => t.key === state.active) ?? null;
+  const revealHere = (path: string, isDir: boolean) => revealInTree(root, path, isDir, showDotDirs, list?.files.trackedDotDirs ?? []);
   const [since, setSince] = useSince(root); // shared with Local Changes
   const { shown, changedCount, filterError } = useTimeFilter(root, list, since, showDotDirs);
 
@@ -51,17 +53,8 @@ export function ProjectTool({ root, rootName, active, dark }: Props) {
     window.addEventListener("mouseup", up);
   };
 
-  /** Selects a path in the tree, showing "." folders if it is inside a hidden one: asked for, so it should be found. */
-  const revealInTree = (path: string, isDir: boolean) => {
-    if (!showDotDirs && inHiddenDotDir(path, isDir, list?.files.trackedDotDirs ?? [])) setShowDotDirs(true);
-    store.set((s) => {
-      const expanded = new Set(s.expanded);
-      for (const d of parentDirs(path)) expanded.add(d);
-      return { ...s, expanded, treeSelected: path, treeRevealNonce: s.treeRevealNonce + 1 };
-    });
-  };
   const selectOpened = () => {
-    if (activeTab && !activeTab.rev) revealInTree(activeTab.path, false);
+    if (activeTab && !activeTab.rev) revealHere(activeTab.path, false);
   };
 
   return (
@@ -137,34 +130,93 @@ export function ProjectTool({ root, rootName, active, dark }: Props) {
         )}
       </div>
       <div className="splitter" onMouseDown={startResize} />
-      <div className="hf-editor-area">
-        {state.tabs.length === 0 ? (
-          <div className="hf-editor-empty muted">
-            <div>No file is open</div>
-            <div className="small">
-              Double-click a file in the tree · Go to File {hotkeyLabel("mod+shift+o")} · Recent Files {hotkeyLabel("mod+e")} · Find in Files{" "}
-              <button className="link" onClick={() => openFindInFiles(root)}>
-                {hotkeyLabel("mod+shift+f")}
-              </button>
-            </div>
-          </div>
-        ) : (
-          <>
-            <EditorTabs root={root} tabs={state.tabs} active={state.active} />
-            {activeTab && <Breadcrumb root={root} rootName={rootName} tab={activeTab} onReveal={revealInTree} />}
-            {activeTab && (
-              <FileViewer
-                key={activeTab.key}
-                root={root}
-                tab={activeTab}
-                dark={dark}
-                active={active}
-                reveal={state.reveal && state.reveal.key === activeTab.key ? state.reveal : null}
-              />
+      <EditorArea root={root} rootName={rootName} active={active} dark={dark} onReveal={revealHere} />
+    </div>
+  );
+}
+
+/** Selects a path in the tree, showing "." folders if it is inside a hidden one: asked for, so it should be found. */
+function revealInTree(root: string, path: string, isDir: boolean, showDotDirs: boolean, trackedDotDirs: string[]) {
+  if (!showDotDirs && inHiddenDotDir(path, isDir, trackedDotDirs)) setShowDotDirs(true);
+  filesStore(root).set((s) => {
+    const expanded = new Set(s.expanded);
+    for (const d of parentDirs(path)) expanded.add(d);
+    return { ...s, expanded, treeSelected: path, treeRevealNonce: s.treeRevealNonce + 1 };
+  });
+}
+
+/**
+ * The open files without the tree: what fills a project tab while no left
+ * tool window is open, so hiding the Project tree keeps the editor.
+ */
+export function ProjectEditor({ root, rootName, active, dark }: Props) {
+  const [showDotDirs] = useShowDotDirs();
+  const showTree = () => runAction("toolwindow.show", root, "project");
+  const reveal = async (path: string, isDir: boolean) => {
+    showTree();
+    const list = await getFileList(root).catch(() => null);
+    // After the tree has mounted, so it scrolls to the path.
+    setTimeout(() => revealInTree(root, path, isDir, showDotDirs, list?.files.trackedDotDirs ?? []), 0);
+  };
+  return (
+    <div className="hf-project">
+      <EditorArea root={root} rootName={rootName} active={active} dark={dark} onReveal={reveal} onShowTree={showTree} />
+    </div>
+  );
+}
+
+interface EditorAreaProps {
+  root: string;
+  rootName: string;
+  active: boolean;
+  dark: boolean;
+  onReveal: (path: string, isDir: boolean) => void;
+  /** Set while the tree is hidden: offered in place of "double-click a file in the tree". */
+  onShowTree?: () => void;
+}
+
+/** The editor tabs, breadcrumb and viewer of the open files. */
+function EditorArea({ root, rootName, active, dark, onReveal, onShowTree }: EditorAreaProps) {
+  const state = filesStore(root).use();
+  const activeTab = state.tabs.find((t) => t.key === state.active) ?? null;
+  return (
+    <div className="hf-editor-area">
+      {state.tabs.length === 0 ? (
+        <div className="hf-editor-empty muted">
+          <div>No file is open</div>
+          <div className="small">
+            {onShowTree ? (
+              <>
+                <button className="link" onClick={onShowTree}>
+                  Project {hotkeyLabel("mod+1")}
+                </button>{" "}
+                ·{" "}
+              </>
+            ) : (
+              "Double-click a file in the tree · "
             )}
-          </>
-        )}
-      </div>
+            Go to File {hotkeyLabel("mod+shift+o")} · Recent Files {hotkeyLabel("mod+e")} · Find in Files{" "}
+            <button className="link" onClick={() => openFindInFiles(root)}>
+              {hotkeyLabel("mod+shift+f")}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <EditorTabs root={root} tabs={state.tabs} active={state.active} />
+          {activeTab && <Breadcrumb root={root} rootName={rootName} tab={activeTab} onReveal={onReveal} />}
+          {activeTab && (
+            <FileViewer
+              key={activeTab.key}
+              root={root}
+              tab={activeTab}
+              dark={dark}
+              active={active}
+              reveal={state.reveal && state.reveal.key === activeTab.key ? state.reveal : null}
+            />
+          )}
+        </>
+      )}
     </div>
   );
 }

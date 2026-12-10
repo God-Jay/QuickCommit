@@ -12,6 +12,7 @@
  *
  *   toolwindow.show   (root, id)                      ProjectView          — activate a tool window in a project tab
  *   toolwindow.hide   (root, id)                      ProjectView          — hide a tool window if it is shown
+ *   editor.show       (root)                          ProjectView          — bring up the open files: the Project window, unless no left window is open (they show then)
  *   project.open      (root)                          MainApp              — switch to (or open) a project's tab
  *
  *   commit.open       (root)                          local changes        — focus the Commit tool window
