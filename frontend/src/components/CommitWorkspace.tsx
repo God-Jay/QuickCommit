@@ -17,7 +17,7 @@ import { refreshChanges, registerWorkspace, rollbackPaths, rollbackSelection, sh
 import { changelistDialog, moveDialog, showDiffDialog, showPatchDialog } from "./changes/dialogs";
 import { toFileSelection, type Inclusion, type PartialSel } from "./changes/selection";
 import { ShelfView } from "./changes/ShelfView";
-import { changedSince, formatSince, showTimeFilterMenu, type Since } from "./changes/timeFilter";
+import { changedSince, formatSince, showTimeFilterMenu, useSince } from "./changes/timeFilter";
 import "./changes/changes.css";
 
 const SUBJECT_LIMIT = 72;
@@ -60,8 +60,8 @@ export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted
   const [grouping, setGrouping] = usePersistentState<Grouping>("qc.grouping", "directory");
   const [leftWidth, setLeftWidth] = usePersistentState(`qc.leftWidth.${mode}`, 420);
   const [tab, setTab] = useState<"changes" | "shelf">("changes");
-  /** Time filter: only files changed on disk since then are shown, and only those can be committed. */
-  const [since, setSince] = useState<Since>(null);
+  /** Time filter, shared with the Project view: only files changed on disk since then are shown, and only those can be committed. */
+  const [since, setSince] = useSince(root);
 
   const draftKey = `qc.draft:${root}`;
   const [message, setMessage] = useState(() => localStorage.getItem(draftKey) ?? "");
@@ -757,7 +757,7 @@ export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted
                 <button className="link" onClick={(e) => showTimeFilterMenu(e.currentTarget, since, setSince)}>
                   Change
                 </button>
-                <button className="link" onClick={() => setSince(null)}>
+                <button className="link qc-show-all" onClick={() => setSince(null)}>
                   Show All
                 </button>
               </div>

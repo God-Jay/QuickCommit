@@ -25,6 +25,20 @@ func (s *FilesService) ListFiles(ctx context.Context, root string, ignoredDotDir
 	return r.ListProjectFiles(ctx, ignoredDotDirs)
 }
 
+// ChangedSince lists the files of the Project view (as ListFiles) changed on
+// disk (modified, created or deleted) at or after since, in Unix ms.
+func (s *FilesService) ChangedSince(ctx context.Context, root string, since int64, ignoredDotDirs bool) ([]string, error) {
+	r, err := s.core.Repo(ctx, root)
+	if err != nil {
+		return nil, err
+	}
+	pf, err := r.ListProjectFiles(ctx, ignoredDotDirs)
+	if err != nil {
+		return nil, err
+	}
+	return r.PathsChangedSince(pf.Files, since), nil
+}
+
 // IsDirectory reports whether path is a directory (on disk, or at HEAD when deleted).
 func (s *FilesService) IsDirectory(ctx context.Context, root, path string) (bool, error) {
 	r, err := s.core.Repo(ctx, root)

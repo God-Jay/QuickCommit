@@ -6,8 +6,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 // hfCommit commits everything with a message.
@@ -484,5 +486,28 @@ func TestFindInFilesRipgrepOutput(t *testing.T) {
 	res, _ = r.findRipgrep(ctx, script, FindOptions{Query: "hello", MaxResults: 1})
 	if res.Total != 1 || !res.Truncated {
 		t.Fatalf("limit: %+v", res)
+	}
+}
+
+func TestPathsChangedSince(t *testing.T) {
+	r := newRepo(t)
+	write(t, r, "old.txt", "o\n")
+	write(t, r, "dir/gone.txt", "g\n")
+	write(t, r, "dir/keep.txt", "k\n")
+	hfCommit(t, r, "init")
+	long := time.Now().Add(-48 * time.Hour)
+	for _, p := range []string{"old.txt", "dir/keep.txt", "dir"} {
+		os.Chtimes(filepath.Join(r.Root, p), long, long)
+	}
+	since := time.Now().Add(-time.Hour).UnixMilli()
+	write(t, r, "new.txt", "n\n")
+	got := r.PathsChangedSince([]string{"old.txt", "new.txt", "dir/keep.txt"}, since)
+	if runtime.GOOS == "darwin" && !reflect.DeepEqual(got, []string{"new.txt"}) {
+		t.Fatalf("changed = %q, want [new.txt]", got)
+	}
+	os.Remove(filepath.Join(r.Root, "dir", "gone.txt")) // the folder's time moves
+	got = r.PathsChangedSince([]string{"dir/gone.txt"}, since)
+	if !reflect.DeepEqual(got, []string{"dir/gone.txt"}) {
+		t.Fatalf("deleted = %q, want [dir/gone.txt]", got)
 	}
 }

@@ -1,8 +1,11 @@
-import { useRef } from "react";
-import { CollapseAll, Close, ExpandAll, Refresh } from "../../icons";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { FilesService } from "../../../bindings/quickcommit";
+import { CollapseAll, Close, ExpandAll, Filter, Refresh } from "../../icons";
+import { formatSince, showTimeFilterMenu, useSince } from "../changes/timeFilter";
+import "../changes/changes.css";
 import { hotkeyLabel } from "../../hotkeys";
 import { showContextMenu } from "../../ui/ContextMenu";
-import { usePersistentState } from "../../util";
+import { errorMessage, usePersistentState } from "../../util";
 import { showHistory } from "../history/store";
 import { copyText, joinPath, reveal, revealLabel, revLabel } from "./dialogs";
 import { FileTree, inDotDir } from "./FileTree";
@@ -10,7 +13,7 @@ import { FileViewer } from "./FileViewer";
 import { DotFolderIcon, LocateIcon, SearchIcon } from "./icons";
 import { openFindInFiles } from "./FindInFiles";
 import { openGoToFile } from "./QuickOpen";
-import { allDirs, closeViewerTabs, COLLAPSE_ALL_KEY, EXPAND_ALL_KEY, filesStore, parentDirs, setAnnotate, useFileList, useShowDotDirs, type ViewerTab } from "./store";
+import { allDirs, closeViewerTabs, COLLAPSE_ALL_KEY, EXPAND_ALL_KEY, filesStore, parentDirs, setAnnotate, useFileList, useShowDotDirs, type FileList, type ViewerTab } from "./store";
 import "./actions";
 import "./files.css";
 
@@ -30,6 +33,8 @@ export function ProjectTool({ root, rootName, active, dark }: Props) {
   const [treeWidth, setTreeWidth] = usePersistentState("qc.hf.treeWidth", 300);
   const [showDotDirs, setShowDotDirs] = useShowDotDirs();
   const activeTab = state.tabs.find((t) => t.key === state.active) ?? null;
+  const [since, setSince] = useSince(root); // shared with Local Changes
+  const { shown, changedCount, filterError } = useTimeFilter(root, list, since, showDotDirs);
 
   const startResize = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -89,16 +94,46 @@ export function ProjectTool({ root, rootName, active, dark }: Props) {
           >
             <DotFolderIcon />
           </button>
+          <button
+            className={`icon-btn ${since !== null ? "active" : ""}`}
+            title={since !== null ? `Showing files changed since ${formatSince(since)}` : "Show only files changed since…"}
+            aria-pressed={since !== null}
+            onClick={(e) => showTimeFilterMenu(e.currentTarget, since, setSince)}
+          >
+            <Filter />
+          </button>
           <button className="icon-btn" title="Refresh" onClick={reload}>
             <Refresh />
           </button>
         </div>
-        {error ? (
-          <div className="empty error-text hf-empty">{error}</div>
-        ) : !list ? (
+        {since !== null && (
+          <div className="qc-time-filter" role="status">
+            <span>
+              Changed since <strong>{formatSince(since)}</strong>
+              {changedCount !== null && (
+                <span className="muted">
+                  {" "}
+                  · {changedCount} {changedCount === 1 ? "file" : "files"}
+                </span>
+              )}
+            </span>
+            <span className="spacer" />
+            <button className="link" onClick={(e) => showTimeFilterMenu(e.currentTarget, since, setSince)}>
+              Change
+            </button>
+            <button className="link qc-show-all" onClick={() => setSince(null)}>
+              Show All
+            </button>
+          </div>
+        )}
+        {error || filterError ? (
+          <div className="empty error-text hf-empty">{error || filterError}</div>
+        ) : !shown ? (
           <div className="empty hf-empty muted">Loading…</div>
+        ) : since !== null && changedCount === 0 ? (
+          <div className="empty hf-empty muted">No files changed since {formatSince(since)}</div>
         ) : (
-          <FileTree root={root} rootName={rootName} list={list} selected={state.treeSelected} expanded={state.expanded} revealNonce={state.treeRevealNonce} dark={dark} showDotDirs={showDotDirs} />
+          <FileTree root={root} rootName={rootName} list={shown} selected={state.treeSelected} expanded={state.expanded} revealNonce={state.treeRevealNonce} dark={dark} showDotDirs={showDotDirs} />
         )}
       </div>
       <div className="splitter" onMouseDown={startResize} />
@@ -132,6 +167,51 @@ export function ProjectTool({ root, rootName, active, dark }: Props) {
       </div>
     </div>
   );
+}
+
+/**
+ * The file list the tree shows: with a time filter, only the files changed on
+ * disk since then (asked of the backend again whenever the list reloads).
+ * Each new filter opens the folders holding its files.
+ */
+function useTimeFilter(root: string, list: FileList | null, since: number | null, dotDirs: boolean) {
+  const [changed, setChanged] = useState<{ since: number; paths: string[] } | null>(null);
+  const [filterError, setFilterError] = useState<string | null>(null);
+  const expandedFor = useRef<number | null>(null);
+  useEffect(() => {
+    setFilterError(null);
+    if (since === null || !list) {
+      setChanged(null);
+      expandedFor.current = null;
+      return;
+    }
+    let stale = false;
+    FilesService.ChangedSince(root, since, dotDirs)
+      .then((paths) => {
+        if (stale) return;
+        const p = paths ?? [];
+        setChanged({ since, paths: p });
+        if (expandedFor.current !== since) {
+          expandedFor.current = since;
+          filesStore(root).set((s) => {
+            const expanded = new Set(s.expanded);
+            for (const f of p) for (const d of parentDirs(f)) expanded.add(d);
+            return { ...s, expanded };
+          });
+        }
+      })
+      .catch((err) => !stale && setFilterError(errorMessage(err)));
+    return () => {
+      stale = true;
+    };
+  }, [root, list, since, dotDirs]);
+  const current = since !== null && changed?.since === since ? changed.paths : null;
+  const shown = useMemo<FileList | null>(() => {
+    if (!list || since === null) return list;
+    if (!current) return null; // still asking
+    return { ...list, files: { ...list.files, files: current, submodules: [] } };
+  }, [list, since, current]);
+  return { shown, changedCount: current ? current.length : null, filterError };
 }
 
 function tabTitle(t: ViewerTab) {

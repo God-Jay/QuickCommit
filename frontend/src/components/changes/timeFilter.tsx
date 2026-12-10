@@ -4,9 +4,30 @@ import { useState } from "react";
 import type { Change } from "../../../bindings/quickcommit/internal/git/models";
 import { showContextMenu, type MenuItem } from "../../ui/ContextMenu";
 import { Dialog, openDialog } from "../../ui/Dialog";
+import { createStore } from "../../ui/store";
 
 /** Unix milliseconds; changes at or after it are shown. null: no filter. */
 export type Since = number | null;
+
+const sinceStores = new Map<string, ReturnType<typeof createStore<Since>>>();
+
+function sinceStore(root: string) {
+  let s = sinceStores.get(root);
+  if (!s) {
+    s = createStore<Since>(null);
+    sinceStores.set(root, s);
+  }
+  return s;
+}
+
+/**
+ * A project's time filter, one setting for the window: Local Changes and the
+ * Project view show and change the same one. It lasts until the app quits.
+ */
+export function useSince(root: string): [Since, (s: Since) => void] {
+  const store = sinceStore(root);
+  return [store.use(), store.set];
+}
 
 export function changedSince(changes: Change[], since: Since): Change[] {
   if (since === null) return changes;

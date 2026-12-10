@@ -14,16 +14,32 @@ import (
 func (r *Repo) FillChangeTimes(changes []Change) {
 	for i := range changes {
 		c := &changes[i]
-		if c.Status == StatusDeleted {
-			c.Time = r.folderTime(filepath.Dir(filepath.FromSlash(c.Path)))
-			continue
-		}
-		if info, err := os.Lstat(filepath.Join(r.Root, filepath.FromSlash(c.Path))); err == nil {
-			c.Time = changeTime(info)
-		} else {
-			c.Time = r.folderTime(filepath.Dir(filepath.FromSlash(c.Path)))
+		c.Time = r.pathTime(c.Path, c.Status == StatusDeleted)
+	}
+}
+
+// PathsChangedSince returns the paths (files relative to the root) changed
+// on disk at or after since, in Unix ms, timed as FillChangeTimes does: a
+// file gone from disk takes its folder's time.
+func (r *Repo) PathsChangedSince(paths []string, since int64) []string {
+	out := []string{}
+	for _, p := range paths {
+		if r.pathTime(p, false) >= since {
+			out = append(out, p)
 		}
 	}
+	return out
+}
+
+// pathTime is a file's change time, or its folder's when it is deleted or
+// not on disk.
+func (r *Repo) pathTime(rel string, deleted bool) int64 {
+	if !deleted {
+		if info, err := os.Lstat(filepath.Join(r.Root, filepath.FromSlash(rel))); err == nil {
+			return changeTime(info)
+		}
+	}
+	return r.folderTime(filepath.Dir(filepath.FromSlash(rel)))
 }
 
 // folderTime is the change time of dir (relative to the root), or of its

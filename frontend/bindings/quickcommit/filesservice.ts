@@ -24,6 +24,14 @@ export function ChangedFiles(root: string, $from: string, to: string, path: stri
 }
 
 /**
+ * ChangedSince lists the files of the Project view (as ListFiles) changed on
+ * disk (modified, created or deleted) at or after since, in Unix ms.
+ */
+export function ChangedSince(root: string, since: number, ignoredDotDirs: boolean): $CancellablePromise<string[] | null> {
+    return $Call.ByID(1300692444, root, since, ignoredDotDirs);
+}
+
+/**
  * CompareRefs lists the files that differ between two refs (A...B when
  * threeDot, else A..B) and the revision to diff them from.
  */
