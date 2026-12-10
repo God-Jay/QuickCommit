@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Source for appicon.png. A branch (the menu bar icon's glyph) with a checked commit. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5a93ff"/>
+      <stop offset="1" stop-color="#2557d6"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#0b2a7a" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+  <g filter="url(#shadow)">
+    <path d="M330 260 V780" fill="none" stroke="#d6e4ff" stroke-width="50" stroke-linecap="round"/><path d="M330 700 C330 600 450 560 500 520" fill="none" stroke="#d6e4ff" stroke-width="50" stroke-linecap="round"/><circle cx="330" cy="260" r="46" fill="#d6e4ff"/><circle cx="330" cy="780" r="46" fill="#d6e4ff"/>
+    <circle cx="580" cy="420" r="160" fill="#ffffff"/>
+    <path d="M508 424 L560 476 L658 378" fill="none" stroke="#3574f0" stroke-width="52" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>
