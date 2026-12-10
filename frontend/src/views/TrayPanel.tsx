@@ -19,11 +19,10 @@ export function TrayPanel() {
   useFitHeight(projects, header, list, footer);
   return (
     <div className="tray">
-      <header ref={header} className="tray-header">
-        <strong>QuickCommit</strong>
-        <span className="spacer" />
-        <button onClick={() => WindowService.ShowProject("")}>Open</button>
-      </header>
+      {/* The whole row opens the main window on Home. */}
+      <button ref={header as React.RefObject<HTMLButtonElement>} className="tray-header tray-open" onClick={() => WindowService.ShowProject("")}>
+        <strong>Open QuickCommit</strong>
+      </button>
       <div ref={list} className="tray-list" onScroll={details.hide}>
         {projects?.length === 0 && <div className="empty">No projects yet. Open QuickCommit to add one.</div>}
         {projects?.map((p) => {

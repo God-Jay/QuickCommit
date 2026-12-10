@@ -1147,7 +1147,20 @@ html[data-view="tray"] body { background: var(--panel); }
 
 .tray-header { border-bottom: 1px solid var(--border); }
 .tray-footer { border-top: 1px solid var(--border); }
-.tray-header button { height: 24px; }
+.tray-open {
+  width: 100%;
+  height: 40px; /* as tall as the header was with its Open button */
+  border: none;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: default;
+}
+.tray-open:hover { background: var(--hover); }
+.tray-open:focus, .tray-open:focus-visible { outline: none; }
 
 .tray-list {
   flex: 1;
