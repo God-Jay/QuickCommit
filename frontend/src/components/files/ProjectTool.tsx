@@ -8,7 +8,7 @@ import { showContextMenu } from "../../ui/ContextMenu";
 import { errorMessage, usePersistentState } from "../../util";
 import { showHistory } from "../history/store";
 import { copyText, joinPath, reveal, revealLabel, revLabel } from "./dialogs";
-import { FileTree, inDotDir } from "./FileTree";
+import { FileTree, inHiddenDotDir } from "./FileTree";
 import { FileViewer } from "./FileViewer";
 import { DotFolderIcon, LocateIcon, SearchIcon } from "./icons";
 import { openFindInFiles } from "./FindInFiles";
@@ -51,9 +51,9 @@ export function ProjectTool({ root, rootName, active, dark }: Props) {
     window.addEventListener("mouseup", up);
   };
 
-  /** Selects a path in the tree, showing "." folders if it is inside one: asked for, so it should be found. */
+  /** Selects a path in the tree, showing "." folders if it is inside a hidden one: asked for, so it should be found. */
   const revealInTree = (path: string, isDir: boolean) => {
-    if (!showDotDirs && inDotDir(path, isDir)) setShowDotDirs(true);
+    if (!showDotDirs && inHiddenDotDir(path, isDir, list?.files.trackedDotDirs ?? [])) setShowDotDirs(true);
     store.set((s) => {
       const expanded = new Set(s.expanded);
       for (const d of parentDirs(path)) expanded.add(d);
@@ -86,7 +86,7 @@ export function ProjectTool({ root, rootName, active, dark }: Props) {
             className={`icon-btn ${showDotDirs ? "active" : ""}`}
             title={
               showDotDirs
-                ? `Hide Folders Starting with “.”${list?.files.ignoredTruncated ? " (ignored ones: only the first 20,000 files are listed)" : ""}`
+                ? `Hide Folders Starting with “.” (except those with tracked files)${list?.files.ignoredTruncated ? " (ignored ones: only the first 20,000 files are listed)" : ""}`
                 : "Show Folders Starting with “.” (ignored ones included)"
             }
             aria-pressed={showDotDirs}

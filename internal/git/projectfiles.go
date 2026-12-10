@@ -23,6 +23,9 @@ type ProjectFiles struct {
 	IgnoredDirs []string `json:"ignoredDirs"`
 	// IgnoredTruncated says that only the first MaxIgnoredFiles of them are listed.
 	IgnoredTruncated bool `json:"ignoredTruncated"`
+	// TrackedDotDirs are the folders whose name starts with "." that hold
+	// tracked files (.github), sorted: shown even when "." folders are hidden.
+	TrackedDotDirs []string `json:"trackedDotDirs"`
 }
 
 // MaxIgnoredFiles caps the files listed from ignored "." folders (a .venv
@@ -42,8 +45,9 @@ func (r *Repo) ListProjectFiles(ctx context.Context, ignoredDotDirs bool) (*Proj
 	if err != nil {
 		return nil, err
 	}
-	pf := &ProjectFiles{Files: []string{}, Submodules: []string{}, IgnoredDirs: []string{}}
+	pf := &ProjectFiles{Files: []string{}, Submodules: []string{}, IgnoredDirs: []string{}, TrackedDotDirs: []string{}}
 	seen := map[string]bool{}
+	dotDirs := map[string]bool{}
 	for _, entry := range bytes.Split(tracked, []byte{0}) {
 		// <mode> <object> <stage>\t<path>
 		meta, path, ok := strings.Cut(string(entry), "\t")
@@ -51,12 +55,28 @@ func (r *Repo) ListProjectFiles(ctx context.Context, ignoredDotDirs bool) (*Proj
 			continue
 		}
 		seen[path] = true
+		// Every "." folder on the way to the file holds a tracked file.
+		for i := strings.IndexByte(path, '/'); i >= 0; {
+			dir := path[:i]
+			if strings.HasPrefix(dir[strings.LastIndexByte(dir, '/')+1:], ".") {
+				dotDirs[dir] = true
+			}
+			next := strings.IndexByte(path[i+1:], '/')
+			if next < 0 {
+				break
+			}
+			i += 1 + next
+		}
 		if strings.HasPrefix(meta, "160000 ") {
 			pf.Submodules = append(pf.Submodules, path)
 			continue
 		}
 		pf.Files = append(pf.Files, path)
 	}
+	for dir := range dotDirs {
+		pf.TrackedDotDirs = append(pf.TrackedDotDirs, dir)
+	}
+	sort.Strings(pf.TrackedDotDirs)
 	addOthers := func(out []byte, limit int) (truncated bool) {
 		n := 0
 		for _, entry := range bytes.Split(out, []byte{0}) {

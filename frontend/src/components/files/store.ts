@@ -162,7 +162,8 @@ const dotDirs = createStore<boolean>(
 );
 /**
  * Whether the Project view shows folders named ".…", ignored ones included
- * (.idea, .vscode…), for every project. Changing it reloads the file lists.
+ * (.idea, .vscode…), for every project. Those holding tracked files (.github)
+ * show either way. Changing it reloads the file lists.
  */
 export function useShowDotDirs(): [boolean, (on: boolean) => void] {
   return [dotDirs.use(), setShowDotDirs];
@@ -231,12 +232,19 @@ export function loadFileList(root: string): Promise<FileList | null> {
       // Keep the old file list object when nothing was added or removed, so
       // the tree (memoized on it) isn't rebuilt on every change event.
       const prev = listStore(root).get()?.files;
-      const next = { files: files.files ?? [], submodules: files.submodules ?? [], ignoredDirs: files.ignoredDirs ?? [], ignoredTruncated: files.ignoredTruncated };
+      const next = {
+        files: files.files ?? [],
+        submodules: files.submodules ?? [],
+        ignoredDirs: files.ignoredDirs ?? [],
+        ignoredTruncated: files.ignoredTruncated,
+        trackedDotDirs: files.trackedDotDirs ?? [],
+      };
       const same =
         prev &&
         sameList(prev.files ?? [], next.files) &&
         sameList(prev.submodules ?? [], next.submodules) &&
         sameList(prev.ignoredDirs ?? [], next.ignoredDirs) &&
+        sameList(prev.trackedDotDirs ?? [], next.trackedDotDirs) &&
         prev.ignoredTruncated === next.ignoredTruncated;
       const list: FileList = { files: same ? prev : next, status, changes, changedDirs };
       listStore(root).set(list);

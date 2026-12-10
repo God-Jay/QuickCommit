@@ -16,6 +16,7 @@ import { SubmoduleIcon } from "./icons";
 import { VirtualList, type VirtualListHandle } from "./VirtualList";
 
 const ROW = 22;
+const NONE: string[] = [];
 const ADD_KEY = "alt+mod+a";
 const DIFF_KEY = "mod+d";
 type IgnoreFile = ".gitignore" | ".git/info/exclude";
@@ -70,19 +71,23 @@ export interface TreeRow {
   hasChildren: boolean;
 }
 
-/** True when a path is in, or is, a folder whose name starts with ".". */
-export function inDotDir(path: string, isDir = false): boolean {
+/**
+ * True when a path is in, or is, a folder whose name starts with "." that
+ * holds no tracked files: the folders hidden while "." folders are hidden.
+ */
+export function inHiddenDotDir(path: string, isDir: boolean, trackedDotDirs: string[]): boolean {
   const parts = path.split("/");
   if (!isDir) parts.pop();
-  return parts.some((p) => p.startsWith("."));
+  return parts.some((p, i) => p.startsWith(".") && !trackedDotDirs.includes(parts.slice(0, i + 1).join("/")));
 }
 
-function flatten(root: DirNode, rootName: string, expanded: Set<string>, showDotDirs: boolean): TreeRow[] {
+function flatten(root: DirNode, rootName: string, expanded: Set<string>, showDotDirs: boolean, trackedDotDirs: string[]): TreeRow[] {
+  const tracked = new Set(trackedDotDirs);
   const rows: TreeRow[] = [{ kind: "root", path: "", name: rootName, depth: 0, parent: null, hasChildren: true }];
   const walk = (d: DirNode, depth: number) => {
     if (!expanded.has(d.path)) return;
     for (const sub of d.dirs) {
-      if (!showDotDirs && sub.name.startsWith(".")) continue;
+      if (!showDotDirs && sub.name.startsWith(".") && !tracked.has(sub.path)) continue;
       rows.push({ kind: "dir", path: sub.path, name: sub.name, depth, parent: d.path, hasChildren: true });
       walk(sub, depth + 1);
     }
@@ -100,14 +105,15 @@ interface Props {
   expanded: Set<string>;
   revealNonce: number;
   dark: boolean;
-  /** Show folders whose name starts with "." (and what is in them). */
+  /** Show folders whose name starts with "." (and what is in them); those holding tracked files always show. */
   showDotDirs: boolean;
 }
 
 /** The Project view: tracked and unignored files, coloured by status, virtualized. */
 export function FileTree({ root, rootName, list, selected, expanded, revealNonce, dark, showDotDirs }: Props) {
   const tree = useMemo(() => buildDirTree(list.files.files ?? [], list.files.submodules ?? []), [list.files]);
-  const rows = useMemo(() => flatten(tree, rootName, expanded, showDotDirs), [tree, rootName, expanded, showDotDirs]);
+  const trackedDotDirs = list.files.trackedDotDirs ?? NONE;
+  const rows = useMemo(() => flatten(tree, rootName, expanded, showDotDirs, trackedDotDirs), [tree, rootName, expanded, showDotDirs, trackedDotDirs]);
   const vl = useRef<VirtualListHandle>(null);
   const ignoredDirs = list.files.ignoredDirs ?? [];
   const isIgnored = (path: string) => ignoredDirs.some((d) => path === d || path.startsWith(`${d}/`));

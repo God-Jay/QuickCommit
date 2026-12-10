@@ -1249,6 +1249,12 @@ export interface ProjectFiles {
      * IgnoredTruncated says that only the first MaxIgnoredFiles of them are listed.
      */
     "ignoredTruncated": boolean;
+
+    /**
+     * TrackedDotDirs are the folders whose name starts with "." that hold
+     * tracked files (.github), sorted: shown even when "." folders are hidden.
+     */
+    "trackedDotDirs": string[] | null;
 }
 
 /**

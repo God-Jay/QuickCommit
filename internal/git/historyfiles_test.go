@@ -94,6 +94,24 @@ func TestListProjectFilesIgnoredDotDirs(t *testing.T) {
 	}
 }
 
+func TestListProjectFilesTrackedDotDirs(t *testing.T) {
+	r := newRepo(t)
+	write(t, r, ".gitignore", ".idea/\n")
+	write(t, r, ".github/workflows/ci.yml", "on: push\n")
+	write(t, r, "pkg/.conf/.local/a.yml", "a\n")
+	write(t, r, "a.txt", "a\n")
+	hfCommit(t, r, "init")
+	write(t, r, ".claude/notes.md", "x") // untracked, not ignored: not in git
+	write(t, r, ".idea/workspace.xml", "x")
+	pf, err := r.ListProjectFiles(ctx, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{".github", "pkg/.conf", "pkg/.conf/.local"}; !reflect.DeepEqual(pf.TrackedDotDirs, want) {
+		t.Fatalf("tracked dot dirs = %q, want %q", pf.TrackedDotDirs, want)
+	}
+}
+
 func TestIsDirectory(t *testing.T) {
 	r := newRepo(t)
 	write(t, r, "d/f.txt", "1\n")
