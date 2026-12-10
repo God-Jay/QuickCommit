@@ -367,10 +367,19 @@ function LogRefLabel({ group: g }: { group: RefGroup }) {
     </span>
   );
 }
-export function RefLabel({ refInfo: r }: { refInfo: Ref }) {
+
+/**
+ * A commit's refs in its details, as the IntelliJ Log shows them there: each
+ * on its own, with HEAD first when the commit is the current branch's tip.
+ */
+export function DetailRefLabels({ refs }: { refs: Ref[] }) {
+  const groups = refs.map((r) => ({ ...single(r), title: r.current ? `${r.name} (current branch)` : r.name }));
+  if (refs.some((r) => r.current)) groups.unshift({ key: "head:HEAD", name: "HEAD", icons: ["head"], title: "HEAD" });
   return (
-    <span className={`ref ref-${r.kind} ${r.current ? "current" : ""}`} title={r.current ? `${r.name} (current branch)` : r.name}>
-      {r.name}
-    </span>
+    <>
+      {groups.map((g) => (
+        <LogRefLabel key={g.key} group={g} />
+      ))}
+    </>
   );
 }

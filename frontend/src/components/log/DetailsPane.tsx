@@ -9,7 +9,7 @@ import { showContextMenu } from "../../ui/ContextMenu";
 import { errorMessage } from "../../util";
 import { openChanges, prepareChangesWindow } from "./ChangesWindow";
 import { COLLAPSE_ALL_KEY, EXPAND_ALL_KEY, FileTree, folderIds } from "./FileTree";
-import { RefLabel } from "./LogTable";
+import { DetailRefLabels } from "./LogTable";
 import { copyText, shortHash } from "./model";
 
 export interface SelectedRow {
@@ -164,9 +164,7 @@ function CommitDetails({ root, hash, dark, onShowCommit }: { root: string; hash:
           )}
           {(d.refs?.length ?? 0) > 0 && (
             <div className="lg-meta-refs">
-              {d.refs!.map((r) => (
-                <RefLabel key={`${r.kind}:${r.name}`} refInfo={r} />
-              ))}
+              <DetailRefLabels refs={d.refs!} />
             </div>
           )}
           <div className="lg-contained">

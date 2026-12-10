@@ -1112,20 +1112,6 @@ button.project-path:hover:not(:disabled) { background: var(--hover); color: var(
 .log-author, .log-date { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
 .log-hash { color: var(--muted); font-family: var(--mono); font-size: 12px; }
 
-.ref {
-  flex: none;
-  font-size: 11px;
-  padding: 0 5px;
-  border-radius: 3px;
-  border: 1px solid currentColor;
-  line-height: 16px;
-}
-
-.ref-branch { color: var(--st-added); }
-.ref-branch.current { font-weight: 700; }
-.ref-remote { color: var(--st-modified); }
-.ref-tag { color: var(--warn); }
-.ref-head { color: var(--st-conflict); }
 
 /* ---- menu bar panel ---- */
 

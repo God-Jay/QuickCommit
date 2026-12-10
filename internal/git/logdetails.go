@@ -159,7 +159,8 @@ func parseLogNameStatus(out []byte) []CommitFileChange {
 	return files
 }
 
-// RefsContaining lists the local and remote branches that contain a commit,
+// RefsContaining lists the branches that contain a commit (HEAD first when
+// it does, as the IntelliJ Log lists it, then local and remote branches),
 // then the tags.
 func (r *Repo) RefsContaining(ctx context.Context, hash string) (branches, tags []string, err error) {
 	hash, err = r.resolveLogCommit(ctx, hash)
@@ -171,6 +172,11 @@ func (r *Repo) RefsContaining(ctx context.Context, hash string) (branches, tags 
 		return nil, nil, err
 	}
 	branches, tags = []string{}, []string{}
+	if r.HasHead(ctx) {
+		if _, err := r.Git(ctx, "merge-base", "--is-ancestor", hash, "HEAD"); err == nil {
+			branches = append(branches, "HEAD")
+		}
+	}
 	var remotes []string
 	for _, ref := range strings.Fields(string(out)) {
 		switch {

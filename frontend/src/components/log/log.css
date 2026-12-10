@@ -457,7 +457,8 @@
   font-size: 12px;
 }
 
-.lg-meta-refs { display: flex; flex-wrap: wrap; gap: 4px; }
+.lg-meta-refs { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.lg-meta-refs .lg-ref { color: var(--text); }
 .lg-hash-link { font: 12px var(--mono); padding: 0 2px; }
 .lg-hash-text { font: 12px var(--mono); color: var(--muted); }
 .lg-contained { margin-top: 4px; word-break: break-word; }

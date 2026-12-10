@@ -556,13 +556,20 @@ func TestRefsContainingAndPushed(t *testing.T) {
 	sh(t, clone, "git", "branch", "topic", local)
 
 	branches, tags, err := r.RefsContaining(ctx, first)
-	if err != nil || !slices.Equal(branches, []string{"main", "topic", "origin/main"}) || !slices.Equal(tags, []string{"t1"}) {
+	if err != nil || !slices.Equal(branches, []string{"HEAD", "main", "topic", "origin/main"}) || !slices.Equal(tags, []string{"t1"}) {
 		t.Fatalf("contained: %v %v %v", branches, tags, err)
 	}
 	branches, _, _ = r.RefsContaining(ctx, local)
-	if !slices.Equal(branches, []string{"main", "topic"}) {
+	if !slices.Equal(branches, []string{"HEAD", "main", "topic"}) {
 		t.Fatalf("local contained: %v", branches)
 	}
+	// Not in HEAD: HEAD is left out.
+	sh(t, clone, "git", "switch", "-q", "--detach", first)
+	branches, _, _ = r.RefsContaining(ctx, local)
+	if !slices.Equal(branches, []string{"main", "topic"}) {
+		t.Fatalf("contained, HEAD elsewhere: %v", branches)
+	}
+	sh(t, clone, "git", "switch", "-q", "main")
 
 	info, err := r.PushedCommits(ctx, []string{first, local})
 	if err != nil || info.Upstream != "origin/main" || !slices.Equal(info.Pushed, []string{first}) {
