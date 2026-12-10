@@ -24,6 +24,7 @@
   --st-renamed: #2f5fc8;
   --st-untracked: #b5503f;
   --st-conflict: #c62828;
+  --st-ignored: #8c8c00;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -48,6 +49,7 @@
     --st-renamed: #6f9fe8;
     --st-untracked: #d9806f;
     --st-conflict: #ff6b6b;
+    --st-ignored: #a3a33c;
   }
 }
 
@@ -307,6 +309,7 @@ textarea:focus {
 .st-deleted { color: var(--st-deleted); }
 .st-renamed { color: var(--st-renamed); }
 .st-untracked { color: var(--st-untracked); }
+.st-ignored { color: var(--st-ignored); }
 .st-conflict { color: var(--st-conflict); font-weight: 600; }
 
 .empty {

@@ -35,7 +35,7 @@ func TestListProjectFiles(t *testing.T) {
 	sh(t, nested, "git", "init", "-q")
 	os.WriteFile(filepath.Join(nested, "x.txt"), []byte("x"), 0o644)
 
-	pf, err := r.ListProjectFiles(ctx)
+	pf, err := r.ListProjectFiles(ctx, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,6 +45,50 @@ func TestListProjectFiles(t *testing.T) {
 	}
 	if !reflect.DeepEqual(pf.Submodules, []string{"vendor/lib"}) {
 		t.Fatalf("submodules = %q", pf.Submodules)
+	}
+}
+
+func TestListProjectFilesIgnoredDotDirs(t *testing.T) {
+	r := newRepo(t)
+	write(t, r, ".gitignore", ".idea/\n.cache\nbuild/\n*.log\n")
+	write(t, r, "a.txt", "a\n")
+	write(t, r, ".github/ci.yml", "on: push\n")
+	hfCommit(t, r, "init")
+	write(t, r, ".idea/workspace.xml", "x")
+	write(t, r, ".idea/sub/deep.xml", "x")
+	write(t, r, "pkg/.cache/c.bin", "x")
+	write(t, r, "build/out.bin", "x")       // ignored, not a "." folder
+	write(t, r, "build/.hidden/x.txt", "x") // inside an ignored folder that isn't shown
+	write(t, r, ".github/debug.log", "x")   // an ignored file, not a folder
+	wt := filepath.Join(r.Root, ".idea", "wt")
+	os.MkdirAll(wt, 0o755)
+	sh(t, wt, "git", "init", "-q")
+	os.WriteFile(filepath.Join(wt, "x.txt"), []byte("x"), 0o644)
+
+	pf, err := r.ListProjectFiles(ctx, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{".github/ci.yml", ".gitignore", "a.txt"}; !reflect.DeepEqual(pf.Files, want) || len(pf.IgnoredDirs) != 0 {
+		t.Fatalf("without: files = %q, ignored dirs = %q", pf.Files, pf.IgnoredDirs)
+	}
+
+	pf, err = r.ListProjectFiles(ctx, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{".github/ci.yml", ".gitignore", ".idea/sub/deep.xml", ".idea/workspace.xml", "a.txt", "pkg/.cache/c.bin"}
+	if !reflect.DeepEqual(pf.Files, want) {
+		t.Fatalf("files = %q, want %q", pf.Files, want)
+	}
+	if want := []string{".idea", "pkg/.cache"}; !reflect.DeepEqual(pf.IgnoredDirs, want) {
+		t.Fatalf("ignored dirs = %q, want %q", pf.IgnoredDirs, want)
+	}
+	if !reflect.DeepEqual(pf.Submodules, []string{".idea/wt"}) {
+		t.Fatalf("submodules = %q", pf.Submodules)
+	}
+	if pf.IgnoredTruncated {
+		t.Fatal("truncated")
 	}
 }
 

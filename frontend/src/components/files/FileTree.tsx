@@ -70,11 +70,19 @@ export interface TreeRow {
   hasChildren: boolean;
 }
 
-function flatten(root: DirNode, rootName: string, expanded: Set<string>): TreeRow[] {
+/** True when a path is in, or is, a folder whose name starts with ".". */
+export function inDotDir(path: string, isDir = false): boolean {
+  const parts = path.split("/");
+  if (!isDir) parts.pop();
+  return parts.some((p) => p.startsWith("."));
+}
+
+function flatten(root: DirNode, rootName: string, expanded: Set<string>, showDotDirs: boolean): TreeRow[] {
   const rows: TreeRow[] = [{ kind: "root", path: "", name: rootName, depth: 0, parent: null, hasChildren: true }];
   const walk = (d: DirNode, depth: number) => {
     if (!expanded.has(d.path)) return;
     for (const sub of d.dirs) {
+      if (!showDotDirs && sub.name.startsWith(".")) continue;
       rows.push({ kind: "dir", path: sub.path, name: sub.name, depth, parent: d.path, hasChildren: true });
       walk(sub, depth + 1);
     }
@@ -92,13 +100,17 @@ interface Props {
   expanded: Set<string>;
   revealNonce: number;
   dark: boolean;
+  /** Show folders whose name starts with "." (and what is in them). */
+  showDotDirs: boolean;
 }
 
 /** The Project view: tracked and unignored files, coloured by status, virtualized. */
-export function FileTree({ root, rootName, list, selected, expanded, revealNonce, dark }: Props) {
+export function FileTree({ root, rootName, list, selected, expanded, revealNonce, dark, showDotDirs }: Props) {
   const tree = useMemo(() => buildDirTree(list.files.files ?? [], list.files.submodules ?? []), [list.files]);
-  const rows = useMemo(() => flatten(tree, rootName, expanded), [tree, rootName, expanded]);
+  const rows = useMemo(() => flatten(tree, rootName, expanded, showDotDirs), [tree, rootName, expanded, showDotDirs]);
   const vl = useRef<VirtualListHandle>(null);
+  const ignoredDirs = list.files.ignoredDirs ?? [];
+  const isIgnored = (path: string) => ignoredDirs.some((d) => path === d || path.startsWith(`${d}/`));
   const selIndex = rows.findIndex((r) => r.path === selected);
   const store = filesStore(root);
 
@@ -293,6 +305,7 @@ export function FileTree({ root, rootName, list, selected, expanded, revealNonce
         const isOpen = row.hasChildren && expanded.has(row.path);
         const status = row.kind === "file" ? list.status.get(row.path) : undefined;
         const tinted = row.kind === "dir" && list.changedDirs.has(row.path);
+        const ignored = row.kind !== "root" && ignoredDirs.length > 0 && isIgnored(row.path);
         return (
           <div
             key={`${row.kind}:${row.path}`}
@@ -319,7 +332,7 @@ export function FileTree({ root, rootName, list, selected, expanded, revealNonce
             <span className="icon">
               {row.kind === "file" ? <FileIcon path={row.name} /> : row.kind === "submodule" ? <SubmoduleIcon /> : <FolderIcon path={row.name} root={row.kind === "root"} />}
             </span>
-            <span className={`name ${row.kind === "root" ? "root" : ""} ${status ? `st-${status}` : ""} ${tinted ? "hf-dir-changed" : ""}`}>{row.name}</span>
+            <span className={`name ${row.kind === "root" ? "root" : ""} ${status ? `st-${status}` : ignored ? "st-ignored" : ""} ${tinted ? "hf-dir-changed" : ""}`}>{row.name}</span>
           </div>
         );
       }}

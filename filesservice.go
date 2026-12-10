@@ -15,13 +15,14 @@ import (
 // the file list, change markers, Find in Files and comparisons.
 type FilesService struct{ core *Core }
 
-// ListFiles returns tracked files and untracked files that aren't ignored.
-func (s *FilesService) ListFiles(ctx context.Context, root string) (*git.ProjectFiles, error) {
+// ListFiles returns tracked files and untracked files that aren't ignored,
+// plus, with ignoredDotDirs, the files in ignored folders named ".…".
+func (s *FilesService) ListFiles(ctx context.Context, root string, ignoredDotDirs bool) (*git.ProjectFiles, error) {
 	r, err := s.core.Repo(ctx, root)
 	if err != nil {
 		return nil, err
 	}
-	return r.ListProjectFiles(ctx)
+	return r.ListProjectFiles(ctx, ignoredDotDirs)
 }
 
 // IsDirectory reports whether path is a directory (on disk, or at HEAD when deleted).

@@ -5,12 +5,12 @@ import { showContextMenu } from "../../ui/ContextMenu";
 import { usePersistentState } from "../../util";
 import { showHistory } from "../history/store";
 import { copyText, joinPath, reveal, revealLabel, revLabel } from "./dialogs";
-import { FileTree } from "./FileTree";
+import { FileTree, inDotDir } from "./FileTree";
 import { FileViewer } from "./FileViewer";
-import { LocateIcon, SearchIcon } from "./icons";
+import { DotFolderIcon, LocateIcon, SearchIcon } from "./icons";
 import { openFindInFiles } from "./FindInFiles";
 import { openGoToFile } from "./QuickOpen";
-import { allDirs, closeViewerTabs, COLLAPSE_ALL_KEY, EXPAND_ALL_KEY, filesStore, parentDirs, setAnnotate, useFileList, type ViewerTab } from "./store";
+import { allDirs, closeViewerTabs, COLLAPSE_ALL_KEY, EXPAND_ALL_KEY, filesStore, parentDirs, setAnnotate, useFileList, useShowDotDirs, type ViewerTab } from "./store";
 import "./actions";
 import "./files.css";
 
@@ -28,6 +28,7 @@ export function ProjectTool({ root, rootName, active, dark }: Props) {
   const state = store.use();
   const { list, error, reload } = useFileList(root);
   const [treeWidth, setTreeWidth] = usePersistentState("qc.hf.treeWidth", 300);
+  const [showDotDirs, setShowDotDirs] = useShowDotDirs();
   const activeTab = state.tabs.find((t) => t.key === state.active) ?? null;
 
   const startResize = (e: React.MouseEvent) => {
@@ -45,13 +46,17 @@ export function ProjectTool({ root, rootName, active, dark }: Props) {
     window.addEventListener("mouseup", up);
   };
 
-  const selectOpened = () => {
-    if (!activeTab || activeTab.rev) return;
+  /** Selects a path in the tree, showing "." folders if it is inside one: asked for, so it should be found. */
+  const revealInTree = (path: string, isDir: boolean) => {
+    if (!showDotDirs && inDotDir(path, isDir)) setShowDotDirs(true);
     store.set((s) => {
       const expanded = new Set(s.expanded);
-      for (const d of parentDirs(activeTab.path)) expanded.add(d);
-      return { ...s, expanded, treeSelected: activeTab.path, treeRevealNonce: s.treeRevealNonce + 1 };
+      for (const d of parentDirs(path)) expanded.add(d);
+      return { ...s, expanded, treeSelected: path, treeRevealNonce: s.treeRevealNonce + 1 };
     });
+  };
+  const selectOpened = () => {
+    if (activeTab && !activeTab.rev) revealInTree(activeTab.path, false);
   };
 
   return (
@@ -72,6 +77,18 @@ export function ProjectTool({ root, rootName, active, dark }: Props) {
           <button className="icon-btn" title={`Collapse All (${hotkeyLabel(COLLAPSE_ALL_KEY)})`} onClick={() => store.set((s) => ({ ...s, expanded: new Set([""]) }))}>
             <CollapseAll />
           </button>
+          <button
+            className={`icon-btn ${showDotDirs ? "active" : ""}`}
+            title={
+              showDotDirs
+                ? `Hide Folders Starting with “.”${list?.files.ignoredTruncated ? " (ignored ones: only the first 20,000 files are listed)" : ""}`
+                : "Show Folders Starting with “.” (ignored ones included)"
+            }
+            aria-pressed={showDotDirs}
+            onClick={() => setShowDotDirs(!showDotDirs)}
+          >
+            <DotFolderIcon />
+          </button>
           <button className="icon-btn" title="Refresh" onClick={reload}>
             <Refresh />
           </button>
@@ -81,7 +98,7 @@ export function ProjectTool({ root, rootName, active, dark }: Props) {
         ) : !list ? (
           <div className="empty hf-empty muted">Loading…</div>
         ) : (
-          <FileTree root={root} rootName={rootName} list={list} selected={state.treeSelected} expanded={state.expanded} revealNonce={state.treeRevealNonce} dark={dark} />
+          <FileTree root={root} rootName={rootName} list={list} selected={state.treeSelected} expanded={state.expanded} revealNonce={state.treeRevealNonce} dark={dark} showDotDirs={showDotDirs} />
         )}
       </div>
       <div className="splitter" onMouseDown={startResize} />
@@ -99,7 +116,7 @@ export function ProjectTool({ root, rootName, active, dark }: Props) {
         ) : (
           <>
             <EditorTabs root={root} tabs={state.tabs} active={state.active} />
-            {activeTab && <Breadcrumb root={root} rootName={rootName} tab={activeTab} />}
+            {activeTab && <Breadcrumb root={root} rootName={rootName} tab={activeTab} onReveal={revealInTree} />}
             {activeTab && (
               <FileViewer
                 key={activeTab.key}
@@ -178,18 +195,11 @@ function EditorTabs({ root, tabs, active }: { root: string; tabs: ViewerTab[]; a
   );
 }
 
-function Breadcrumb({ root, rootName, tab }: { root: string; rootName: string; tab: ViewerTab }) {
-  const store = filesStore(root);
+function Breadcrumb({ root, rootName, tab, onReveal }: { root: string; rootName: string; tab: ViewerTab; onReveal: (path: string, isDir: boolean) => void }) {
   const parts = tab.path.split("/");
-  const select = (path: string) =>
-    store.set((s) => {
-      const expanded = new Set(s.expanded);
-      for (const d of parentDirs(path)) expanded.add(d);
-      return { ...s, expanded, treeSelected: path, treeRevealNonce: s.treeRevealNonce + 1 };
-    });
   return (
     <div className="hf-breadcrumb small">
-      <button className="hf-crumb" onClick={() => select("")}>
+      <button className="hf-crumb" onClick={() => onReveal("", true)}>
         {rootName}
       </button>
       {parts.map((p, i) => {
@@ -197,7 +207,7 @@ function Breadcrumb({ root, rootName, tab }: { root: string; rootName: string; t
         return (
           <span key={path} className="hf-crumb-item">
             <span className="hf-crumb-sep">›</span>
-            <button className={`hf-crumb ${i === parts.length - 1 ? "last" : ""}`} onClick={() => select(path)}>
+            <button className={`hf-crumb ${i === parts.length - 1 ? "last" : ""}`} onClick={() => onReveal(path, i < parts.length - 1)}>
               {p}
             </button>
           </span>

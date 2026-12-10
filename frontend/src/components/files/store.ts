@@ -149,6 +149,35 @@ function addRecent(root: string, path: string) {
   }
 }
 
+// ---- "." folders --------------------------------------------------------
+const DOT_DIRS_KEY = "qc.hf.showDotDirs";
+const dotDirs = createStore<boolean>(
+  (() => {
+    try {
+      return JSON.parse(localStorage.getItem(DOT_DIRS_KEY) ?? "true") !== false;
+    } catch {
+      return true;
+    }
+  })(),
+);
+/**
+ * Whether the Project view shows folders named ".…", ignored ones included
+ * (.idea, .vscode…), for every project. Changing it reloads the file lists.
+ */
+export function useShowDotDirs(): [boolean, (on: boolean) => void] {
+  return [dotDirs.use(), setShowDotDirs];
+}
+export function setShowDotDirs(on: boolean) {
+  if (dotDirs.get() === on) return;
+  dotDirs.set(on);
+  try {
+    localStorage.setItem(DOT_DIRS_KEY, JSON.stringify(on));
+  } catch {
+    // storage unavailable: keep it for this session
+  }
+  for (const root of lists.keys()) loadFileList(root).catch(() => undefined);
+}
+
 // ---- file list with statuses ---------------------------------------------
 
 export interface FileList {
@@ -189,7 +218,7 @@ export function loadFileList(root: string): Promise<FileList | null> {
   }
   const p = (async () => {
     try {
-      const [files, snap] = await Promise.all([FilesService.ListFiles(root), GitService.Snapshot(root)]);
+      const [files, snap] = await Promise.all([FilesService.ListFiles(root, dotDirs.get()), GitService.Snapshot(root)]);
       if (!files) return null;
       const status = new Map<string, Status>();
       const changes = new Map<string, Change>();
@@ -202,8 +231,13 @@ export function loadFileList(root: string): Promise<FileList | null> {
       // Keep the old file list object when nothing was added or removed, so
       // the tree (memoized on it) isn't rebuilt on every change event.
       const prev = listStore(root).get()?.files;
-      const next = { files: files.files ?? [], submodules: files.submodules ?? [] };
-      const same = prev && sameList(prev.files ?? [], next.files) && sameList(prev.submodules ?? [], next.submodules);
+      const next = { files: files.files ?? [], submodules: files.submodules ?? [], ignoredDirs: files.ignoredDirs ?? [], ignoredTruncated: files.ignoredTruncated };
+      const same =
+        prev &&
+        sameList(prev.files ?? [], next.files) &&
+        sameList(prev.submodules ?? [], next.submodules) &&
+        sameList(prev.ignoredDirs ?? [], next.ignoredDirs) &&
+        prev.ignoredTruncated === next.ignoredTruncated;
       const list: FileList = { files: same ? prev : next, status, changes, changedDirs };
       listStore(root).set(list);
       return list;

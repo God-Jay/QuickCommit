@@ -18,12 +18,22 @@ import (
 type ProjectFiles struct {
 	Files      []string `json:"files"`      // sorted, forward slashes, relative to the root
 	Submodules []string `json:"submodules"` // submodules and nested repositories (no content to view)
+	// IgnoredDirs are the ignored folders whose name starts with ".", when
+	// asked for; their files are in Files and nested repositories in Submodules.
+	IgnoredDirs []string `json:"ignoredDirs"`
+	// IgnoredTruncated says that only the first MaxIgnoredFiles of them are listed.
+	IgnoredTruncated bool `json:"ignoredTruncated"`
 }
+
+// MaxIgnoredFiles caps the files listed from ignored "." folders (a .venv
+// or .gradle can hold far more than a tree needs).
+const MaxIgnoredFiles = 20000
 
 // ListProjectFiles lists tracked files (`git ls-files --cached`) and
 // untracked files that are not ignored (`git ls-files --others
-// --exclude-standard`).
-func (r *Repo) ListProjectFiles(ctx context.Context) (*ProjectFiles, error) {
+// --exclude-standard`). With ignoredDotDirs it also lists what is in
+// ignored folders whose name starts with "." (.idea, .vscode, .venv…).
+func (r *Repo) ListProjectFiles(ctx context.Context, ignoredDotDirs bool) (*ProjectFiles, error) {
 	tracked, err := r.Git(ctx, "ls-files", "-z", "--cached", "--stage")
 	if err != nil {
 		return nil, err
@@ -32,7 +42,7 @@ func (r *Repo) ListProjectFiles(ctx context.Context) (*ProjectFiles, error) {
 	if err != nil {
 		return nil, err
 	}
-	pf := &ProjectFiles{Files: []string{}, Submodules: []string{}}
+	pf := &ProjectFiles{Files: []string{}, Submodules: []string{}, IgnoredDirs: []string{}}
 	seen := map[string]bool{}
 	for _, entry := range bytes.Split(tracked, []byte{0}) {
 		// <mode> <object> <stage>\t<path>
@@ -47,21 +57,64 @@ func (r *Repo) ListProjectFiles(ctx context.Context) (*ProjectFiles, error) {
 		}
 		pf.Files = append(pf.Files, path)
 	}
-	for _, entry := range bytes.Split(others, []byte{0}) {
-		path := string(entry)
-		if path == "" || seen[path] {
-			continue
+	addOthers := func(out []byte, limit int) (truncated bool) {
+		n := 0
+		for _, entry := range bytes.Split(out, []byte{0}) {
+			path := string(entry)
+			if path == "" || seen[path] {
+				continue
+			}
+			if dir, ok := strings.CutSuffix(path, "/"); ok {
+				seen[path] = true
+				pf.Submodules = append(pf.Submodules, dir) // an untracked nested repository
+				continue
+			}
+			if limit > 0 && n >= limit {
+				return true
+			}
+			seen[path] = true
+			pf.Files = append(pf.Files, path)
+			n++
 		}
-		seen[path] = true
-		if dir, ok := strings.CutSuffix(path, "/"); ok {
-			pf.Submodules = append(pf.Submodules, dir) // an untracked nested repository
-			continue
+		return false
+	}
+	addOthers(others, 0)
+	if ignoredDotDirs {
+		if err := r.addIgnoredDotDirs(ctx, pf, addOthers); err != nil {
+			return nil, err
 		}
-		pf.Files = append(pf.Files, path)
 	}
 	sort.Strings(pf.Files)
 	sort.Strings(pf.Submodules)
 	return pf, nil
+}
+
+// addIgnoredDotDirs finds the topmost ignored directories named ".…" and
+// lists the files in them.
+func (r *Repo) addIgnoredDotDirs(ctx context.Context, pf *ProjectFiles, add func([]byte, int) bool) error {
+	out, err := r.Git(ctx, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")
+	if err != nil {
+		return err
+	}
+	args := []string{"ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--"}
+	for _, entry := range bytes.Split(out, []byte{0}) {
+		dir, ok := strings.CutSuffix(string(entry), "/")
+		if !ok || !strings.HasPrefix(dir[strings.LastIndex(dir, "/")+1:], ".") {
+			continue
+		}
+		pf.IgnoredDirs = append(pf.IgnoredDirs, dir)
+		args = append(args, dir+"/") // pathspecs are literal (GIT_LITERAL_PATHSPECS)
+	}
+	if len(pf.IgnoredDirs) == 0 {
+		return nil
+	}
+	sort.Strings(pf.IgnoredDirs)
+	files, err := r.Git(ctx, args...)
+	if err != nil {
+		return err
+	}
+	pf.IgnoredTruncated = add(files, MaxIgnoredFiles)
+	return nil
 }
 
 // IsDirectory reports whether path is a directory in the working tree, or

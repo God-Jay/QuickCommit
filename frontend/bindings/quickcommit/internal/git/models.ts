@@ -1210,6 +1210,17 @@ export interface ProjectFiles {
      * submodules and nested repositories (no content to view)
      */
     "submodules": string[] | null;
+
+    /**
+     * IgnoredDirs are the ignored folders whose name starts with ".", when
+     * asked for; their files are in Files and nested repositories in Submodules.
+     */
+    "ignoredDirs": string[] | null;
+
+    /**
+     * IgnoredTruncated says that only the first MaxIgnoredFiles of them are listed.
+     */
+    "ignoredTruncated": boolean;
 }
 
 /**

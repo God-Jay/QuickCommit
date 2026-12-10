@@ -55,10 +55,11 @@ export function LineChanges(root: string, path: string): $CancellablePromise<git
 }
 
 /**
- * ListFiles returns tracked files and untracked files that aren't ignored.
+ * ListFiles returns tracked files and untracked files that aren't ignored,
+ * plus, with ignoredDotDirs, the files in ignored folders named ".…".
  */
-export function ListFiles(root: string): $CancellablePromise<git$0.ProjectFiles | null> {
-    return $Call.ByID(258111629, root);
+export function ListFiles(root: string, ignoredDotDirs: boolean): $CancellablePromise<git$0.ProjectFiles | null> {
+    return $Call.ByID(258111629, root, ignoredDotDirs);
 }
 
 /**

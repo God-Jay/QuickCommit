@@ -13,4 +13,7 @@ export const SearchIcon = ({ size = 14 }: P) => svg(size, <><circle cx="7" cy="7
 export const LocateIcon = ({ size = 14 }: P) =>
   svg(size, <><circle cx="8" cy="8" r="4.5" /><circle cx="8" cy="8" r="1.2" /><path d="M8 1.5v2" /><path d="M8 12.5v2" /><path d="M1.5 8h2" /><path d="M12.5 8h2" /></>);
 export const SubmoduleIcon = ({ size = 14 }: P) => svg(size, <><path d="M1.8 4h4.2l1.3 1.5h6.9v7H1.8z" /><circle cx="8" cy="9" r="1.6" /></>);
+/** A folder with a dot: folders whose name starts with ".". */
+export const DotFolderIcon = ({ size = 14 }: P) =>
+  svg(size, <><path d="M1.8 4h4.2l1.3 1.5h6.9v7H1.8z" /><circle cx="8" cy="9.2" r=".9" fill="currentColor" stroke="none" /></>);
 export const SwapIcon = ({ size = 14 }: P) => svg(size, <><path d="M3 5.5h9.5" /><path d="M10 3l2.5 2.5L10 8" /><path d="M13 10.5H3.5" /><path d="M6 8l-2.5 2.5L6 13" /></>);
