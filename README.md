@@ -1,7 +1,129 @@
+<div align="center">
+
+<img src="build/appicon.png" width="112" alt="QuickCommit icon">
+
 # QuickCommit
 
-A modal commit dialog for git: pick files in a tree, read the diff, write a
-message, commit. Built with Wails v3 (Go) + React + Monaco.
+**JetBrains-style Git without the IDE.**
+Review what your AI coding agent changed, commit only the hunks you want, roll back or shelve the rest.
+
+![Go](https://img.shields.io/badge/Go-00ADD8?logo=go&logoColor=white)
+![Wails v3](https://img.shields.io/badge/Wails-v3-DF0000)
+![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
+![Monaco](https://img.shields.io/badge/Monaco-editor-1E1E1E?logo=visualstudiocode&logoColor=white)
+![macOS](https://img.shields.io/badge/macOS-menu%20bar%20app-000000?logo=apple&logoColor=white)
+
+English · [简体中文](README.zh-CN.md)
+
+</div>
+
+<!-- Screenshots: add docs/screenshots/*.png (or a short GIF) and link them here.
+     A 10-second GIF of "agent edits files → pick hunks → ⌘Enter" is the single
+     best thing for this README. -->
+
+## Why
+
+Many developers now let Claude Code, Cursor, Codex, Copilot, Aider or Kiro write
+most of the code, and open GoLand or IntelliJ only for its Git tools: the commit
+dialog with checkboxes, the diff, changelists, shelve, the log and the merge tool.
+
+QuickCommit is those Git tools as a small native desktop app. It starts fast,
+lives in the macOS menu bar, watches all your repositories, and uses the same
+interaction model as JetBrains IDEs. Most other Git clients use the stage /
+unstage model instead.
+
+**You check files, hunks or single lines and commit them. There is no staging area to manage.**
+
+## Highlights
+
+- **Commit without staging.** Tick files, hunks or individual lines in a tree
+  and press `⌘Enter`. Your own `git add` index is never touched
+  ([how it works](#how-the-commit-works)).
+- **Built for reviewing AI-written code.** The change list and diff update live
+  while an agent edits files. A time filter shows only files changed in the last
+  15 minutes, the last hour, today, or since a time you pick, so you can review
+  one agent run at a time.
+- **Changelists and Shelve.** Group unrelated edits, commit one group, and park
+  the rest as a patch that you can restore later, fully or in part.
+- **Menu bar overview.** One click shows every project's branch, ahead/behind
+  and changed files. Hover a project to see its files and commit or fetch from
+  there, even over full-screen apps.
+- **A modal commit window for any editor.** `quickcommit commit <path>` opens just
+  the commit dialog. Bind it to a key in GoLand, IntelliJ IDEA, VS Code, Zed or
+  your terminal.
+- **The full GoLand Git toolset:** log with branch graph, branch popup with Smart
+  Checkout, interactive rebase, cherry-pick, reset, revert, three-way conflict
+  resolution, annotate (blame), file history, stash, patches, worktrees and the
+  `⌃V` operations popup.
+- **Plain `git` underneath.** Every operation runs the git CLI, so hooks, GPG/SSH
+  signing, credential helpers, ssh-agent and your `.gitconfig` behave exactly as
+  in a terminal. The Git console shows every command it ran.
+- **Local and private.** No account, no telemetry, no network access except the
+  git commands you trigger (and auto-fetch, if you turn it on). App data stays
+  in your config directory or `.git/quickcommit/`, never in the working tree.
+
+## Who it's for
+
+- You use an AI coding agent and want to **review its changes and commit them in
+  small, clean pieces** before pushing.
+- You like the **JetBrains commit dialog, changelists and shelve** but don't want
+  to start a whole IDE just to commit.
+- You work in **VS Code, Cursor, Zed, Neovim or the terminal** and miss a good
+  partial-commit UI.
+- You juggle **many repositories** and want their status at a glance in the menu bar.
+
+## Compared with other tools
+
+| | QuickCommit | JetBrains IDE Git | Staging-based clients (SourceGit, Fork, GitKraken…) |
+|---|---|---|---|
+| Commit model | Checkboxes on files, hunks, lines | Checkboxes on files, hunks, lines | Stage / unstage, then commit |
+| Changelists and Shelve | ✅ | ✅ | Usually not |
+| Needs an IDE project open | No | Yes | No |
+| Live view of files an agent is editing, with time filter | ✅ | Live list, no time filter | Varies |
+| All repositories in the menu bar | ✅ | No | Varies |
+| Commit dialog callable from any editor | ✅ `quickcommit commit` | No | No |
+| Uses the git CLI (hooks, signing, config) | ✅ | ✅ | Varies |
+
+## Features
+
+**Local changes and commit**
+- Change tree grouped by directory or flat, with JetBrains-style file type icons
+- Commit files, hunks or single lines; amend; per-repository message drafts
+- Commit and Push (`⌥⌘K`); before-commit checks (gofmt, goimports, golangci-lint, go test)
+- Rollback files, hunks or lines (`⌥⌘Z`); Add, Add to `.gitignore`, Show Diff, Compare with Clipboard
+- Changelists (`F6` to move), Shelve and Unshelve, including partial unshelve
+- Side-by-side or unified diff, word-level highlight, syntax highlight, ignore whitespace, `F7`/`⇧F7` navigation
+- Diffs and the Changes view can open as separate windows
+
+**Log and branches**
+- Git log with a branch graph like GoLand's; filter by branch, author, date, path and text; resizable columns
+- Commit details with the changed-file tree and diff; compare two commits
+- Cherry-pick, revert, reset (soft / mixed / hard / keep), interactive rebase, reword, fixup, squash, drop
+- Branch popup: checkout, Smart Checkout, new branch, rename, delete, merge, rebase, compare, favourites
+- Fetch, Pull, Push window (`⇧⌘K`, `--force-with-lease`), Update Project (`⌘T`), in-app credential prompts
+- Remotes, clone, tags
+
+**History, conflicts and files**
+- File history, history for a selection (`git log -L`), annotate / blame
+- Three-way merge tool for conflicts; Continue / Abort / Skip banners for merge, rebase and cherry-pick
+- Project file tree and read-only Monaco viewer with change markers
+- Go to File (`⇧⌘O`), Recent Files (`⌘E`), Find in Files (`⇧⌘F`, uses ripgrep when available)
+
+**Tools**
+- Stash, create / apply patch, worktrees, Git console, settings, auto-fetch
+
+## Install
+
+There are no prebuilt binaries yet. Build from source (macOS is the main target;
+Windows and Linux builds come from Wails but are less tested):
+
+```bash
+# Go 1.26+, Node.js with npm, and the Wails v3 CLI
+go install github.com/wailsapp/wails/v3/cmd/wails3@latest
+
+git clone <this repository> quickcommit && cd quickcommit
+wails3 build                     # produces bin/quickcommit
+```
 
 ## Use
 
@@ -15,28 +137,58 @@ Closing the main window keeps it in the menu bar; quit from the menu bar icon.
 
 - **Projects tab**: a card per repository with branch, ahead/behind, changes
   and the last commit, updated live as files change.
-- **Project tabs**: IDE-style tool windows. Commit (⌘0) on the left, Git log
-  (⌘9) at the bottom, the branch widget at the top. ⌘K opens the commit window.
+- **Project tabs**: IDE-style tool windows. Commit (`⌘0`) on the left, Git log
+  (`⌘9`) at the bottom, the branch widget at the top. `⌘K` opens the commit window.
 - **Menu bar icon**: every project's branch and changes; click one to open it.
 
 | Key | Action |
 |---|---|
 | `⌘K` | Open the commit window for the current project |
-| `⌘0` / `⌘9` | Toggle the Commit / Git tool window |
 | `⌘Enter` | Commit |
+| `⌥⌘K` | Commit and Push |
+| `⇧⌘K` | Push |
+| `⌘T` | Update Project |
+| `⌥⌘Z` | Rollback |
+| `F6` | Move to another changelist |
+| `⌘D` | Show diff |
+| `⌘0` / `⌘9` | Toggle the Commit / Git tool window |
+| `⇧⌘O` / `⌘E` / `⇧⌘F` | Go to File / Recent Files / Find in Files |
+| `⌃V` | VCS operations popup |
 | `Esc` | Close the commit window (the message draft is kept) |
 | `↑ ↓ ← →` / `Space` | Move in the tree / expand-collapse / toggle checkbox |
 | `F7` / `⇧F7` | Next / previous change in the diff |
 | `⌘R` / `F5` | Refresh |
 
-### Open the commit window from GoLand / IntelliJ
+On Windows and Linux, `⌘` is `Ctrl`.
 
-Settings → Tools → External Tools → `+`:
+### Open the commit window from your editor
 
+**GoLand / IntelliJ IDEA / other JetBrains IDEs**: Settings → Tools → External Tools → `+`:
 - Program: the full path to `bin/quickcommit`
 - Arguments: `commit $ProjectFileDir$`
 
 Then bind it under Settings → Keymap → External Tools.
+
+**VS Code / Cursor**: add a task to `.vscode/tasks.json` and bind
+`workbench.action.tasks.runTask` to a key:
+
+```json
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "QuickCommit",
+      "type": "process",
+      "command": "/full/path/to/bin/quickcommit",
+      "args": ["commit", "${workspaceFolder}"],
+      "presentation": { "reveal": "never" }
+    }
+  ]
+}
+```
+
+**Terminal / AI agent sessions**: run `quickcommit commit .` after the agent
+finishes. It prints the result when the window closes.
 
 ## How the commit works
 
@@ -54,6 +206,34 @@ patch from the selection and runs `git apply --cached --unidiff-zero` into the
 temporary index, after checking the file's diff hasn't changed since it was
 shown.
 
+## FAQ
+
+**Will it mess with what I already staged with `git add`?**
+No. Commits go through a temporary index, and afterwards only the committed paths
+are reset in your real index.
+
+**Do pre-commit hooks, commit signing and credential helpers work?**
+Yes. QuickCommit runs the `git` binary with your config. Credential prompts that
+git would ask in a terminal appear as dialogs (via `GIT_ASKPASS`).
+
+**Does it edit my code?**
+No. Diffs and the file viewer are read-only. Rollback, shelve and conflict
+resolution are git operations and always ask before discarding anything.
+
+**Where are changelists and shelves stored?**
+In `.git/quickcommit/` and your user config directory. Nothing is written into the working tree.
+
+**Does it work on Windows and Linux?**
+It builds there through Wails v3, and shortcuts use `Ctrl`. Day-to-day use and
+testing happen on macOS; the Windows credential prompt is untested.
+
+## Known limitations
+
+- Changelists work per file; a single file's hunks can't yet be split across changelists.
+- Renamed, binary and submodule files commit as whole files.
+- The merge tool doesn't handle delete/modify or binary conflicts (use Accept Yours / Theirs).
+- Interactive rebase doesn't cross merge commits.
+
 ## Develop
 
 ```bash
@@ -68,34 +248,43 @@ and open http://localhost:8765 (`?view=tray` and `?view=commit&root=…` show th
 other windows). `QUICKCOMMIT_CONFIG_DIR` keeps test runs out of your real
 project list.
 
-## Layout
+### Layout
 
 ```
 main.go                  CLI, app, single instance, commit-only mode
 core.go                  shared state: project list, open repos, watcher, events
-projectservice.go        project list and card summaries (frontend API)
-gitservice.go            git operations on a project (frontend API)
+services.go              registers one service per feature area (*service.go)
 windowservice.go         main window, commit window, menu bar panel
-internal/git/            git CLI wrapper: status+branch, diff, commit, log, branches
+internal/git/            git CLI wrapper: status, diff, commit, log, branches, blame, merge…
+internal/changes/        changelists and shelf
+internal/askpass/        credential prompts for git
+internal/checks/         before-commit checks
 internal/project/        persisted project list and open tabs
 internal/watch/          debounced file watching (FSEvents on macOS)
 frontend/src/
   main.tsx               picks the view from the window URL
   views/                 MainApp (tabs), Home (cards), ProjectView, TrayPanel, CommitDialog
-  components/            CommitWorkspace, ChangesTree, DiffView, LogView, BranchStatus
+  components/            commit workspace, diff, log, branches, remote, files, history, conflicts, tools
   tree.ts, monaco.ts     change tree model; trimmed Monaco build
 ```
 
-The plan and priorities are in [docs/goland-git-features.md](docs/goland-git-features.md).
+The full feature spec and priorities (in Chinese) are in
+[docs/goland-git-features.md](docs/goland-git-features.md).
 
-## Features
+## Contributing
 
-Everything in [docs/goland-git-features.md](docs/goland-git-features.md) M0–M5:
-hunk/line commits, rollback, changelists, shelf; the Git log with graph,
-filters, details and history operations (cherry-pick, revert, reset,
-interactive rebase…); branch popup with smart checkout; fetch / pull / push /
-Update Project with credential prompts; merge, rebase, remotes, clone, tags;
-project file tree with a read-only viewer, change markers, Go to File and Find
-in Files; file history and annotate; three-way conflict resolution and
-continue / abort banners; stash, patches, worktrees, the ⌃V operations popup,
-the Git console, settings, auto-fetch and before-commit checks.
+Issues and pull requests are welcome. Each git feature comes with tests in
+`internal/git/` that run against real temporary repositories; please add one
+with your change. QuickCommit copies JetBrains' interaction model only, not its
+icons, colours or product names.
+
+If QuickCommit saves you from opening an IDE just to commit, a ⭐ helps other
+people find it.
+
+---
+
+<sub>Keywords: git GUI, git client, partial commit, commit hunks, commit selected
+lines, git add -p alternative, JetBrains commit dialog, GoLand / IntelliJ Git
+without the IDE, changelists, shelve, git shelve, menu bar git, macOS git client,
+review AI code changes, Claude Code, Cursor, Codex, Copilot, Aider, Kiro, Wails,
+Go, React, Monaco.</sub>
