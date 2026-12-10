@@ -241,7 +241,7 @@ func (s *WindowService) ChangesWindowSpec(id string) *ChangesSpec {
 
 // Quit exits the app (from the menu bar panel).
 func (s *WindowService) Quit() {
-	application.Get().Quit()
+	quitApp()
 }
 
 func showMain() {
@@ -342,7 +342,7 @@ func newTray(app *application.App, icon []byte) {
 	menu := app.NewMenu()
 	menu.Add("Open QuickCommit").OnClick(func(*application.Context) { showMain() })
 	menu.AddSeparator()
-	menu.Add("Quit QuickCommit").OnClick(func(*application.Context) { app.Quit() })
+	menu.Add("Quit QuickCommit").OnClick(func(*application.Context) { quitApp() })
 
 	tray := app.SystemTray.New()
 	tray.SetTemplateIcon(icon)

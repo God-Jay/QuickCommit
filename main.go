@@ -101,6 +101,8 @@ func runMain(openPath string) {
 		}, featureServices(core)...),
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
 		Mac:    application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: false},
+		// Only the menu bar's Quit ends the app (quit.go).
+		ShouldQuit: shouldQuit,
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: "dev.local.quickcommit",
 			OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
