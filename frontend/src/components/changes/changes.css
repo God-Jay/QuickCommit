@@ -176,6 +176,20 @@
   min-width: 0;
 }
 
+/* The commit author after the options; it gives way first when narrow. */
+.qc-identity {
+  flex: 0 100 auto;
+  min-width: 0;
+  margin-left: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 12px;
+}
+.qc-identity.warn {
+  color: var(--warn);
+}
 .qc-author {
   display: flex;
   align-items: center;

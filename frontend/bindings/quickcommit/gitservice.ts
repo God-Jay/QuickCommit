@@ -30,6 +30,13 @@ export function Commit(root: string, opts: git$0.CommitOptions): $CancellablePro
 }
 
 /**
+ * CommitIdentity is the author commits are made as (user.name, user.email).
+ */
+export function CommitIdentity(root: string): $CancellablePromise<git$0.Identity | null> {
+    return $Call.ByID(2074958534, root);
+}
+
+/**
  * FileAt reads path at a revision (hash, branch, tag, "HEAD~1", or
  * "WORKTREE" for the file on disk). Used by every revision diff and viewer.
  */

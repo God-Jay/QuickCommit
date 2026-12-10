@@ -193,6 +193,23 @@ func (r *Repo) LastCommitMessage(ctx context.Context) (string, error) {
 	return strings.TrimRight(string(out), "\n"), nil
 }
 
+// Identity is who commits are made as: git config user.name and user.email
+// of the repository (local, then global and system config). Either is ""
+// when it isn't set.
+type Identity struct {
+	Name  string `json:"name"`
+	Email string `json:"email"`
+}
+
+// CommitIdentity reads the configured commit author.
+func (r *Repo) CommitIdentity(ctx context.Context) *Identity {
+	get := func(key string) string {
+		out, _ := r.Git(ctx, "config", "--get", key) // exit 1: not set
+		return strings.TrimSpace(string(out))
+	}
+	return &Identity{Name: get("user.name"), Email: get("user.email")}
+}
+
 // ErrNotFound is returned when a file does not exist at the requested revision.
 var ErrNotFound = errors.New("not found")
 

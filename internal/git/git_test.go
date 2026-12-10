@@ -439,3 +439,14 @@ func TestFileAt(t *testing.T) {
 		t.Error("path traversal accepted")
 	}
 }
+
+func TestCommitIdentity(t *testing.T) {
+	r := newRepo(t)
+	if id := r.CommitIdentity(ctx); *id != (Identity{Name: "Test", Email: "test@example.com"}) {
+		t.Fatalf("identity = %+v", id)
+	}
+	sh(t, r.Root, "git", "config", "--unset", "user.email")
+	if id := r.CommitIdentity(ctx); *id != (Identity{Name: "Test"}) {
+		t.Fatalf("without user.email = %+v", id)
+	}
+}

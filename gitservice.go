@@ -43,6 +43,15 @@ func (s *GitService) LastCommitMessage(ctx context.Context, root string) (string
 	return r.LastCommitMessage(ctx)
 }
 
+// CommitIdentity is the author commits are made as (user.name, user.email).
+func (s *GitService) CommitIdentity(ctx context.Context, root string) (*git.Identity, error) {
+	r, err := s.core.repo(ctx, root)
+	if err != nil {
+		return nil, err
+	}
+	return r.CommitIdentity(ctx), nil
+}
+
 // Commit commits the checked files, and the selected hunks and lines of
 // partially checked ones. The message joins the message history.
 func (s *GitService) Commit(ctx context.Context, root string, opts git.CommitOptions) (*git.CommitResult, error) {

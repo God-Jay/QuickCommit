@@ -954,6 +954,16 @@ export interface HunkSelection {
 }
 
 /**
+ * Identity is who commits are made as: git config user.name and user.email
+ * of the repository (local, then global and system config). Either is ""
+ * when it isn't set.
+ */
+export interface Identity {
+    "name": string;
+    "email": string;
+}
+
+/**
  * IntegrateResult is the outcome of a merge, rebase or pull.
  */
 export interface IntegrateResult {

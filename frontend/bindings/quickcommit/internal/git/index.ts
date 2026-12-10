@@ -50,6 +50,7 @@ export type {
     Hunk,
     HunkLine,
     HunkSelection,
+    Identity,
     IntegrateResult,
     LineRevision,
     LogFilter,

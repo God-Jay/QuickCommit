@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChangesService, GitService } from "../../bindings/quickcommit";
 import type { Changelists } from "../../bindings/quickcommit/internal/changes/models";
-import { Status, type BranchInfo, type Change, type CommitResult, type FileHunks, type FileSelection } from "../../bindings/quickcommit/internal/git/models";
+import { Status, type BranchInfo, type Change, type CommitResult, type FileHunks, type FileSelection, type Identity } from "../../bindings/quickcommit/internal/git/models";
 import { useRepoChanged } from "../api";
 import { hasAction, runAction } from "../actions";
 import { hotkeyLabel, useHotkey } from "../hotkeys";
@@ -69,6 +69,8 @@ export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted
   const [signOff, setSignOff] = usePersistentState("qc.commit.signOff", false);
   const [author, setAuthor] = useState("");
   const [showAuthor, setShowAuthor] = useState(false);
+  // Who git commits as (user.name, user.email); re-read with the changes, as the config may change outside.
+  const [identity, setIdentity] = useState<Identity | null>(null);
   const [pushArmed, setPushArmed] = useState(false);
   const amendPrefill = useRef<string | null>(null);
   const [committing, setCommitting] = useState(false);
@@ -103,6 +105,9 @@ export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted
       return;
     }
     busy.current = true;
+    GitService.CommitIdentity(root)
+      .then(setIdentity)
+      .catch(() => setIdentity(null));
     try {
       const lc = await ChangesService.Load(root);
       const snap = lc?.snapshot;
@@ -816,6 +821,7 @@ export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted
                     <History />
                   </button>
                 </span>
+                {identity && <IdentityLabel identity={identity} />}
                 <span className={`subject-len ${subjectTooLong ? "warn" : ""}`} title={`Keep the first line under ${SUBJECT_LIMIT} characters`}>
                   {subject.length > 0 && `${subject.length}`}
                 </span>
@@ -913,3 +919,19 @@ const ShelveIcon = () => (
   </svg>
 );
 
+/** The configured commit author, or which of user.name and user.email is missing. */
+function IdentityLabel({ identity: { name, email } }: { identity: Identity }) {
+  const missing = [!name && "user.name", !email && "user.email"].filter(Boolean).join(" and ");
+  if (missing) {
+    return (
+      <span className="qc-identity warn" title={`Git needs user.name and user.email to commit. Set them with git config --global user.name "Your Name" and git config --global user.email you@example.com`}>
+        {missing} not set
+      </span>
+    );
+  }
+  return (
+    <span className="qc-identity" title={`Commits are made as ${name} <${email}> (git config user.name and user.email)`}>
+      {name} &lt;{email}&gt;
+    </span>
+  );
+}
