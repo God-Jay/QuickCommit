@@ -265,12 +265,45 @@ textarea.input {
 }
 
 .op {
+  position: relative;
+  overflow: hidden;
   display: flex;
   align-items: center;
   gap: 8px;
   height: 28px;
   padding: 0 12px;
   font-size: 12px;
+  --op-sheen: rgb(255 255 255 / 0.85);
+}
+@media (prefers-color-scheme: dark) {
+  .op {
+    --op-sheen: rgb(255 255 255 / 0.16);
+  }
+}
+/* A soft band of light sweeps across the row while it runs, so a push or fetch reads as busy. */
+.op::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, var(--op-sheen), transparent);
+  transform: translateX(-100%);
+  animation: op-sheen 2.4s ease-in-out infinite;
+  pointer-events: none;
+}
+.op > * {
+  position: relative;
+}
+@keyframes op-sheen {
+  to {
+    transform: translateX(250%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .op::before {
+    animation: none;
+    display: none;
+  }
 }
 
 .op-line {
