@@ -112,6 +112,7 @@ interface Props {
 /** The Project view: tracked and unignored files, coloured by status, virtualized. */
 export function FileTree({ root, rootName, list, selected, expanded, revealNonce, dark, showDotDirs }: Props) {
   const tree = useMemo(() => buildDirTree(list.files.files ?? [], list.files.submodules ?? []), [list.files]);
+  const listed = useMemo(() => new Set(list.files.files ?? []), [list.files]);
   const trackedDotDirs = list.files.trackedDotDirs ?? NONE;
   const rows = useMemo(() => flatten(tree, rootName, expanded, showDotDirs, trackedDotDirs), [tree, rootName, expanded, showDotDirs, trackedDotDirs]);
   const vl = useRef<VirtualListHandle>(null);
@@ -143,13 +144,13 @@ export function FileTree({ root, rootName, list, selected, expanded, revealNonce
   };
 
   // ---- git commands -------------------------------------------------------
-  /** Unversioned files at or under a row. */
+  /** Unversioned files at or under a row, among those the tree lists (with a time filter, only the files it shows). */
   const untrackedUnder = (row: TreeRow): string[] => {
     if (row.kind === "file") return list.status.get(row.path) === Status.StatusUntracked ? [row.path] : [];
     if (row.kind === "submodule") return [];
     const prefix = row.path ? `${row.path}/` : "";
     const out: string[] = [];
-    for (const [p, st] of list.status) if (st === Status.StatusUntracked && p.startsWith(prefix)) out.push(p);
+    for (const [p, st] of list.status) if (st === Status.StatusUntracked && p.startsWith(prefix) && listed.has(p)) out.push(p);
     return out.sort(cmp);
   };
   /** What to ignore: a directory holding only unversioned files as a whole, else its unversioned files. */
