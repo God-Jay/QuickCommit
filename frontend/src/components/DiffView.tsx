@@ -24,6 +24,8 @@ interface Props {
   onHunksLoaded?: (path: string, fh: FileHunks) => void;
   /** Roll back part of the file; `what` describes it for the confirmation. */
   onRollback?: (path: string, sel: FileSelection, what: string) => void;
+  /** Shelve some changes of the file (they are rolled back after shelving). */
+  onShelve?: (path: string, sel: FileSelection) => void;
   /** F7 past the last change: move to the next (or previous) file. Returns false at the end of the list. */
   onNavigateFile?: (dir: "next" | "previous") => boolean;
 }
@@ -158,6 +160,12 @@ export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView(prop
       p.onRollback(fh.path, linesSelection(fh, lines), lines.length === 1 ? "the selected line" : `${lines.length} selected lines`);
     };
 
+    // As in GoLand's diff actions: every change the selection touches, whole.
+    const shelveChanges = (lines: [Hunk, number][]) => {
+      const { props: p, hunks: fh } = live.current;
+      if (!fh || !fh.selectable || !p.onShelve || lines.length === 0) return;
+      p.onShelve(fh.path, hunksSelection(fh, [...new Set(lines.map(([h]) => h))]));
+    };
     const onGutter = (side: "+" | "-", ed: monaco.editor.ICodeEditor) =>
       ed.onMouseDown((ev) => {
         const t = ev.target;
@@ -214,6 +222,13 @@ export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView(prop
         contextMenuGroupId: "1_qc",
         contextMenuOrder: 3,
         run: () => rollbackLines(linesIn(side, ed)),
+      });
+      ed.addAction({
+        id: "qc.shelveChanges",
+        label: "Shelve Selected Changes…",
+        contextMenuGroupId: "1_qc",
+        contextMenuOrder: 4,
+        run: () => shelveChanges(linesIn(side, ed)),
       });
       ed.addCommand(monaco.KeyCode.F7, () => goRef.current("next"));
       ed.addCommand(monaco.KeyMod.Shift | monaco.KeyCode.F7, () => goRef.current("previous"));

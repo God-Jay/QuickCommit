@@ -87,23 +87,42 @@ export async function rollbackSelection(root: string, sel: FileSelection, what: 
   }
 }
 
-/** Asks for a description, then shelves the files. */
-export async function shelvePaths(root: string, paths: string[], o: { name?: string; changelist?: string } = {}): Promise<boolean> {
-  if (paths.length === 0) return false;
+export interface ShelveOpts {
+  name?: string;
+  changelist?: string;
+  /** Shelve only these lines of their files (paths given here are left out of `paths`). */
+  partial?: FileSelection[];
+  /** Runs after a successful shelve, before the change list refreshes. */
+  onShelved?: () => void;
+}
+
+/** Asks for a description, then shelves the files and line selections. */
+export async function shelvePaths(root: string, paths: string[], o: ShelveOpts = {}): Promise<boolean> {
+  const partial = o.partial ?? [];
+  const inPart = new Set(partial.map((p) => p.path));
+  const whole = paths.filter((p) => !inPart.has(p));
+  const count = whole.length + partial.length;
+  if (count === 0) return false;
+  const what =
+    whole.length === 0 && partial.length === 1
+      ? "part of 1 file"
+      : `${count === 1 ? "1 file" : `${count} files`}${partial.length > 0 ? `, ${partial.length} of them in part` : ""}`;
   const name = await prompt({
     title: "Shelve Changes",
-    label: `Description (${paths.length === 1 ? "1 file" : `${paths.length} files`}; they are rolled back after shelving)`,
+    label: `Description (${what}; rolled back after shelving)`,
     initial: o.name ?? "Shelved changes",
     confirmLabel: "Shelve",
     validate: (v) => (v.trim() ? null : "Enter a description"),
   });
   if (name === null) return false;
   try {
-    const s = await ChangesService.Shelve(root, paths, name, o.changelist ?? "");
+    const s = await ChangesService.Shelve(root, whole, partial, name, o.changelist ?? "");
+    o.onShelved?.();
+    const n = s?.files?.length ?? count;
     notify({
       kind: "success",
       title: "Changes shelved",
-      message: `${s?.files?.length ?? paths.length} files in “${name}”`,
+      message: `${n === 1 ? "1 file" : `${n} files`} in “${name}”`,
       actions: hasAction("toolwindow.show") ? [{ label: "Show Shelf", onClick: () => showShelf(root) }] : undefined,
     });
     refreshChanges(root);

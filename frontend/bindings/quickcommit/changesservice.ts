@@ -170,10 +170,11 @@ export function ShelfPatch(root: string, id: string): $CancellablePromise<string
 }
 
 /**
- * Shelve saves the changes of paths to the shelf and rolls them back.
+ * Shelve saves the changes of paths, and the selected lines of partial, to
+ * the shelf and rolls them back.
  */
-export function Shelve(root: string, paths: string[] | null, name: string, changelist: string): $CancellablePromise<changes$0.Shelf | null> {
-    return $Call.ByID(1366404983, root, paths, name, changelist);
+export function Shelve(root: string, paths: string[] | null, partial: git$0.FileSelection[] | null, name: string, changelist: string): $CancellablePromise<changes$0.Shelf | null> {
+    return $Call.ByID(1366404983, root, paths, partial, name, changelist);
 }
 
 /**

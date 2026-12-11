@@ -85,21 +85,42 @@ func readShelf(gitDir, id string) (*Shelf, error) {
 
 // ShelveOptions describes what to shelve.
 type ShelveOptions struct {
-	Paths      []string
+	Paths []string
+	// Partial shelves only the selected lines of these files. A path given
+	// here is left out of Paths.
+	Partial    []git.FileSelection
 	Name       string
 	Changelist string // name recorded with the entry
 }
 
-// Shelve saves the changes of the given paths as patches, then rolls them
-// back in the working tree. The patches are written before anything is
-// rolled back; when the rollback fails the entry is kept and the error
-// returned with it.
+// Shelve saves the changes of the given paths and line selections as
+// patches against HEAD, then rolls them back in the working tree; the
+// unselected lines of a partly shelved file stay. The patches are written
+// before anything is rolled back; when the rollback fails the entry is kept
+// and the error returned with it.
 func Shelve(ctx context.Context, r *git.Repo, o ShelveOptions) (*Shelf, error) {
-	patches, err := r.ChangePatches(ctx, o.Paths)
+	parts, whole, err := r.SelectionPatches(ctx, o.Partial)
 	if err != nil {
 		return nil, err
 	}
-	if len(patches) == 0 {
+	inPart := map[string]bool{}
+	for _, fs := range o.Partial {
+		inPart[fs.Path] = true
+	}
+	var paths []string
+	for _, p := range o.Paths {
+		if !inPart[p] {
+			paths = append(paths, p)
+		}
+	}
+	paths = append(paths, whole...)
+	var patches []git.ChangePatch
+	if len(paths) > 0 {
+		if patches, err = r.ChangePatches(ctx, paths); err != nil {
+			return nil, err
+		}
+	}
+	if len(patches) == 0 && len(parts) == 0 {
 		return nil, errors.New("nothing to shelve: the selected files have no changes")
 	}
 	name := strings.TrimSpace(o.Name)
@@ -107,7 +128,6 @@ func Shelve(ctx context.Context, r *git.Repo, o ShelveOptions) (*Shelf, error) {
 		name = "Shelved changes"
 	}
 	s := &Shelf{ID: time.Now().UTC().Format("20060102-150405") + "-" + newID()[:6], Name: name, Date: time.Now(), Base: r.HeadOidOrEmpty(ctx), Changelist: o.Changelist}
-
 	mu := lockFor(r.GitDir)
 	mu.Lock()
 	defer mu.Unlock()
@@ -116,15 +136,21 @@ func Shelve(ctx context.Context, r *git.Repo, o ShelveOptions) (*Shelf, error) {
 	if err := os.MkdirAll(tmp, 0o755); err != nil {
 		return nil, err
 	}
-	var paths []string
-	for i, p := range patches {
+	all := append([]git.ChangePatch{}, patches...)
+	for _, p := range parts {
+		all = append(all, p.ChangePatch)
+	}
+	var rollback []string
+	for i, p := range all {
 		f := ShelvedFile{Path: p.Change.Path, OrigPath: p.Change.OrigPath, Status: p.Change.Status, Patch: fmt.Sprintf("%03d.patch", i)}
 		if err := os.WriteFile(filepath.Join(tmp, f.Patch), p.Patch, 0o644); err != nil {
 			os.RemoveAll(tmp)
 			return nil, err
 		}
 		s.Files = append(s.Files, f)
-		paths = append(paths, f.Path)
+		if i < len(patches) {
+			rollback = append(rollback, f.Path)
+		}
 	}
 	if err := writeJSON(filepath.Join(tmp, "meta.json"), s); err != nil {
 		os.RemoveAll(tmp)
@@ -134,8 +160,15 @@ func Shelve(ctx context.Context, r *git.Repo, o ShelveOptions) (*Shelf, error) {
 		os.RemoveAll(tmp)
 		return nil, err
 	}
-	if err := r.RollbackPaths(ctx, paths, true); err != nil {
-		return s, fmt.Errorf("the changes were shelved, but rolling them back failed: %w", err)
+	if len(rollback) > 0 {
+		if err := r.RollbackPaths(ctx, rollback, true); err != nil {
+			return s, fmt.Errorf("the changes were shelved, but rolling them back failed: %w", err)
+		}
+	}
+	for _, p := range parts {
+		if err := r.RollbackHunks(ctx, p.Selection); err != nil {
+			return s, fmt.Errorf("the changes were shelved, but rolling back the selected lines of %s failed: %w", p.Change.Path, err)
+		}
 	}
 	return s, nil
 }
@@ -190,7 +223,15 @@ func Unshelve(ctx context.Context, r *git.Repo, id string, paths []string) ([]st
 		return nil, errors.New("no such files in the shelf")
 	}
 	if err := r.ApplyWorktreePatch(ctx, patch.Bytes(), git.WorktreeApplyOptions{}); err != nil {
-		return nil, fmt.Errorf("the shelved changes do not apply to the working tree; the shelf is kept: %w", err)
+		// The files changed since they were shelved (for a partly shelved
+		// file, the lines left behind sit next to the shelved ones): merge.
+		if merr := unshelveMerged(ctx, r, s, applied); merr != nil {
+			var c conflictError
+			if errors.As(merr, &c) {
+				return nil, merr
+			}
+			return nil, fmt.Errorf("the shelved changes do not apply to the working tree; the shelf is kept: %w", err)
+		}
 	}
 	var warn error
 	if len(toAdd) > 0 {
@@ -215,6 +256,99 @@ func Unshelve(ctx context.Context, r *git.Repo, id string, paths []string) ([]st
 		warn = err
 	}
 	return applied, warn
+}
+
+// conflictError lists the files whose shelved changes overlap changes made
+// in the working tree since.
+type conflictError []string
+
+func (c conflictError) Error() string {
+	return fmt.Sprintf("the shelved changes conflict with the working tree in %s; the shelf is kept", strings.Join(c, ", "))
+}
+
+// unshelveMerged applies the shelved files of paths with a three-way merge
+// of each modified file: the file at the shelf's base, the working tree,
+// and the base with the shelved patch. Other files must apply as patches.
+// It is all or nothing: every file is merged or checked before any is
+// written.
+func unshelveMerged(ctx context.Context, r *git.Repo, s *Shelf, paths []string) error {
+	want := map[string]bool{}
+	for _, p := range paths {
+		want[p] = true
+	}
+	type result struct {
+		path string
+		text string
+	}
+	var merged []result
+	var rest bytes.Buffer
+	var conflicts conflictError
+	for _, f := range s.Files {
+		if !want[f.Path] {
+			continue
+		}
+		b, err := s.patchOf(r.GitDir, f)
+		if err != nil {
+			return err
+		}
+		if f.Status != git.StatusModified {
+			rest.Write(b)
+			continue
+		}
+		d, err := r.PatchedContent(ctx, s.Base, b, git.Change{Path: f.Path, OrigPath: f.OrigPath, Status: f.Status})
+		if err != nil {
+			return err
+		}
+		if d.Binary || d.TooLarge {
+			return fmt.Errorf("%s cannot be merged as text", f.Path)
+		}
+		ours, err := os.ReadFile(filepath.Join(r.Root, filepath.FromSlash(f.Path)))
+		if err != nil {
+			return err
+		}
+		text, ok := mergeText(d.Original, string(ours), d.Modified)
+		if !ok {
+			conflicts = append(conflicts, f.Path)
+			continue
+		}
+		merged = append(merged, result{f.Path, text})
+	}
+	if len(conflicts) > 0 {
+		return conflicts
+	}
+	if rest.Len() > 0 {
+		if err := r.ApplyWorktreePatch(ctx, rest.Bytes(), git.WorktreeApplyOptions{}); err != nil {
+			return err
+		}
+	}
+	for _, m := range merged {
+		if err := os.WriteFile(filepath.Join(r.Root, filepath.FromSlash(m.path)), []byte(m.text), 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// mergeText is a line-based three-way merge. It reports false when both
+// sides changed the same lines differently.
+func mergeText(base, ours, theirs string) (string, bool) {
+	b, o, t := git.SplitLines(base), git.SplitLines(ours), git.SplitLines(theirs)
+	var out strings.Builder
+	for _, c := range git.Merge3(b, o, t) {
+		var lines []string
+		switch c.Kind {
+		case git.ChunkConflict:
+			return "", false
+		case git.ChunkTheirs:
+			lines = t[c.TheirsStart:c.TheirsEnd]
+		default: // equal, ours, both: the working tree has it right
+			lines = o[c.OursStart:c.OursEnd]
+		}
+		for _, l := range lines {
+			out.WriteString(l)
+		}
+	}
+	return out.String(), true
 }
 
 func containsFile(files []ShelvedFile, path string) bool {

@@ -69,6 +69,91 @@ func (r *Repo) ChangePatches(ctx context.Context, paths []string) ([]ChangePatch
 	return out, err
 }
 
+// PartialPatch is the selected lines of one file as a patch against HEAD.
+// Selection is the selection it was built from, with Hash set to the diff
+// it matched, so a later rollback removes exactly these lines.
+type PartialPatch struct {
+	ChangePatch
+	Selection FileSelection
+}
+
+// SelectionPatches turns line selections into one patch per file, against
+// HEAD with context: the content a commit of those lines would record. A
+// selection that covers every line of its file is returned in whole
+// instead, and one that covers nothing is skipped. Only modified files can
+// be split; a part of a new or deleted file is refused.
+func (r *Repo) SelectionPatches(ctx context.Context, partial []FileSelection) (parts []PartialPatch, whole []string, err error) {
+	if len(partial) == 0 {
+		return nil, nil, nil
+	}
+	changes, err := r.Status(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	byPath := make(map[string]Change, len(changes))
+	for _, c := range changes {
+		byPath[c.Path] = c
+	}
+	var zero bytes.Buffer
+	for _, fs := range partial {
+		c, ok := byPath[fs.Path]
+		if !ok {
+			return nil, nil, fmt.Errorf("%s %w", fs.Path, ErrDiffChanged)
+		}
+		if c.Status == StatusConflict {
+			return nil, nil, fmt.Errorf("%s has unresolved conflicts", fs.Path)
+		}
+		fh, err := r.FileHunks(ctx, c)
+		if err != nil {
+			return nil, nil, err
+		}
+		if fs.Hash != "" && fs.Hash != fh.Hash {
+			return nil, nil, fmt.Errorf("%s %w", fs.Path, ErrDiffChanged)
+		}
+		patch, full, err := fh.BuildPatch(fs.Hunks, true)
+		if err != nil {
+			return nil, nil, err
+		}
+		if full {
+			whole = append(whole, fs.Path)
+			continue
+		}
+		if patch == nil {
+			continue
+		}
+		if c.Status != StatusModified {
+			return nil, nil, fmt.Errorf("%s: only the lines of a modified file can be taken apart; select the whole file", fs.Path)
+		}
+		zero.Write(patch)
+		sel := fs
+		sel.Hash = fh.Hash
+		parts = append(parts, PartialPatch{ChangePatch: ChangePatch{Change: c}, Selection: sel})
+	}
+	if len(parts) == 0 {
+		return nil, whole, nil
+	}
+	// Modified files imply a HEAD. Apply the selected lines to HEAD in a
+	// temporary index, then diff that index for patches with context.
+	index, cleanup, err := r.tempIndex(ctx, true)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer cleanup()
+	env := []string{"GIT_INDEX_FILE=" + index}
+	if _, err := r.gitWith(ctx, env, zero.Bytes(), "apply", "--cached", "--unidiff-zero", "--whitespace=nowarn", "-"); err != nil {
+		return nil, nil, fmt.Errorf("could not apply the selected lines: %w", err)
+	}
+	for i := range parts {
+		args := hunkDiffArgs("--cached", "--binary", "-U3", "--full-index", "HEAD", "--", parts[i].Change.Path)
+		patch, err := r.gitWith(ctx, env, nil, args...)
+		if err != nil {
+			return nil, nil, err
+		}
+		parts[i].Patch = patch
+	}
+	return parts, whole, nil
+}
+
 // WorktreeApplyOptions picks how ApplyWorktreePatch applies a patch.
 type WorktreeApplyOptions struct {
 	Reverse bool // undo the patch

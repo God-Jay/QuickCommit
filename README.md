@@ -44,7 +44,8 @@ unstage model instead.
   15 minutes, the last hour, today, or since a time you pick, so you can review
   one agent run at a time.
 - **Changelists and Shelve.** Group unrelated edits, commit one group, and park
-  the rest as a patch that you can restore later, fully or in part.
+  the rest as a patch that you can restore later, fully or in part. Shelve works
+  on hunks and lines too: set aside one change in a file and keep the rest.
 - **Menu bar overview.** One click shows every project's branch, ahead/behind
   and changed files. Hover a project to see its files and commit or fetch from
   there, even over full-screen apps.
@@ -91,7 +92,7 @@ unstage model instead.
 - Commit files, hunks or single lines; amend; per-repository message drafts
 - Commit and Push (`⌥⌘K`); your git hooks run as usual, and a failing hook's output shows in the commit window
 - Rollback files, hunks or lines (`⌥⌘Z`); Add, Add to `.gitignore`, Show Diff, Compare with Clipboard
-- Changelists (`F6` to move), Shelve and Unshelve, including partial unshelve
+- Changelists (`F6` to move); Shelve whole files, or only the checked hunks and lines (Shelve Checked Changes… in the commit button menu, Shelve Selected Changes… in the diff); Unshelve, fully or in part, merging with what changed since
 - Side-by-side or unified diff, word-level highlight, syntax highlight, ignore whitespace, `F7`/`⇧F7` navigation
 - A commit's changes from the Log open in their own window, and can be moved back into the main window
 
@@ -249,7 +250,8 @@ testing happen on macOS; the Windows credential prompt is untested.
 
 ## Known limitations
 
-- Changelists work per file, by design. Shelve works on whole files for now (shelving selected hunks and lines is planned); to set part of a file aside, commit the part you want first, then shelve the file.
+- Changelists work per file, by design. To set part of a file aside, shelve the hunks or lines instead.
+- Only modified files can be shelved in part; new and deleted files are shelved whole.
 - Renamed, binary and submodule files commit as whole files.
 - The merge tool doesn't handle delete/modify or binary conflicts (use Accept Yours / Theirs).
 - Interactive rebase doesn't cross merge commits.

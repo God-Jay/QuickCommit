@@ -40,7 +40,7 @@ stage / unstage（暂存区）模型。
   时间过滤器可以只看最近 15 分钟、1 小时、今天或指定时间之后改过的文件，
   一次只审查 agent 的一轮改动。
 - **Changelist 和 Shelve。** 把不相关的改动分组，只提交其中一组，其余的存成补丁先放着，
-  以后整体或部分恢复。
+  以后整体或部分恢复。Shelve 也可以按 hunk 和行：只把文件里的一处改动先放下，其余的留着。
 - **菜单栏总览。** 点一下就能看到所有项目的分支、ahead/behind 和改动文件数；
   鼠标悬停可以展开文件列表，直接在那里提交或 fetch，全屏应用上面也能弹出。
 - **任何编辑器都能调用的模态提交窗口。** `quickcommit commit <path>` 只打开提交对话框，
@@ -79,7 +79,7 @@ stage / unstage（暂存区）模型。
 - 按文件、hunk 或单行提交；Amend；每个仓库单独保存提交信息草稿
 - Commit and Push（`⌥⌘K`）；git hooks 照常执行，hook 失败时输出显示在提交窗口里
 - 按文件、hunk、行回滚（`⌥⌘Z`）；Add、加入 `.gitignore`、Show Diff、与剪贴板比较
-- Changelist（`F6` 移动）、Shelve 和 Unshelve，支持部分恢复
+- Changelist（`F6` 移动）；按整个文件，或只按勾选的 hunk 和行搁置（提交按钮下拉的 Shelve Checked Changes…、diff 右键的 Shelve Selected Changes…）；Unshelve 可以整体或部分恢复，并和之后的改动合并
 - 双栏或单栏 diff、字词级高亮、语法高亮、忽略空白、`F7`/`⇧F7` 跳转
 - Log 里提交的改动可以在独立窗口打开，也可以放回主窗口
 
@@ -220,7 +220,8 @@ Windows 和 Linux 上 `⌘` 对应 `Ctrl`。
 
 ## 已知限制
 
-- Changelist 按设计以文件为单位。Shelve 目前也只能整文件搁置（按 hunk 和行搁置已列入计划）；想先放下文件里的一部分改动，可以先提交想要的部分，再搁置这个文件。
+- Changelist 按设计以文件为单位。想先放下文件里的一部分改动，用按 hunk 或行搁置。
+- 只有修改过的文件能拆开搁置；新文件和删除的文件只能整文件搁置。
 - 重命名、二进制和子模块文件只能整文件提交。
 - 合并工具不处理 delete/modify 和二进制冲突（请用 Accept Yours / Theirs）。
 - 交互式 rebase 不能跨越 merge commit。

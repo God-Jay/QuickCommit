@@ -244,14 +244,15 @@ func (s *ChangesService) MoveToChangelist(ctx context.Context, root string, path
 
 // ---- shelf ----
 
-// Shelve saves the changes of paths to the shelf and rolls them back.
-func (s *ChangesService) Shelve(ctx context.Context, root string, paths []string, name, changelist string) (*changes.Shelf, error) {
+// Shelve saves the changes of paths, and the selected lines of partial, to
+// the shelf and rolls them back.
+func (s *ChangesService) Shelve(ctx context.Context, root string, paths []string, partial []git.FileSelection, name, changelist string) (*changes.Shelf, error) {
 	r, err := s.core.Repo(ctx, root)
 	if err != nil {
 		return nil, err
 	}
 	defer s.changed(r)
-	return changes.Shelve(ctx, r, changes.ShelveOptions{Paths: paths, Name: name, Changelist: changelist})
+	return changes.Shelve(ctx, r, changes.ShelveOptions{Paths: paths, Partial: partial, Name: name, Changelist: changelist})
 }
 
 // Shelves lists the shelf, newest first.

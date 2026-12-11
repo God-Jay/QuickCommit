@@ -36,8 +36,8 @@ M0–M5 已实现。技术栈：Go + Wails v3.1.0 + React/TypeScript + Monaco。
 
 | 条目 | JetBrains 的做法 | 决定 | 理由 |
 |---|---|---|---|
-| 同一个文件的 hunk 分属不同 Changelist | 支持（partial changelists），依赖编辑器实时跟踪改动范围 | **不做**，改为“按选择搁置” | 文件大多被 AI agent 在外部改写，hunk 的归属很难稳定跟踪，容易归错。这个功能要解决的是“先放下文件里的一部分改动”，按 hunk/行搁置就能做到，而且复用提交已有的选择模型 |
-| 搁置 hunk 或行 | 通过 partial changelists 间接做到 | **待做**：Shelve 使用和提交相同的勾选（文件、hunk、行） | 核心场景里“剩下的先放着”经常只涉及文件的一部分 |
+| 同一个文件的 hunk 分属不同 Changelist | 支持（partial changelists），依赖编辑器实时跟踪改动范围 | **不做**，改为按 hunk/行搁置（已实现） | 文件大多被 AI agent 在外部改写，hunk 的归属很难稳定跟踪，容易归错。这个功能要解决的是“先放下文件里的一部分改动”，按 hunk/行搁置就能做到，而且复用提交已有的选择模型 |
+| 搁置 hunk 或行 | 通过 partial changelists 间接做到；diff 里的操作作用于光标所在的整个改动块 | **已实现**：提交按钮下拉的 Shelve Checked Changes… 使用和提交相同的勾选（文件、hunk、行）；diff 右键的 Shelve Selected Changes… 搁置选中范围碰到的整个 hunk | 核心场景里“剩下的先放着”经常只涉及文件的一部分。diff 里按整个 hunk 搁置，和 JetBrains diff 里的操作一致，也避免只搁置半个替换（比如只搁置 `+` 行、留下 `-` 行） |
 | Log 的 Fixup… / Squash Into… | [把本地改动追加到选中的提交](https://www.jetbrains.com/help/idea/edit-project-history.html)：在 Commit 窗口勾选改动，Log 里选目标提交，再执行 Commit and Rebase | **待做**：改成 JetBrains 的语义 | 现在的实现是把选中的提交合进它的父提交，和 JetBrains 同名操作的含义不同。“AI 修了前面某个提交里的问题”是常见情况，正好需要这个操作。合并相邻提交仍然可以用多选的 Squash Commits… 和交互式 rebase |
 | Extract Selected Changes to Separate Commit | Log 的提交详情里选几个文件，拆成一个单独的提交 | **待做**（优先级低） | 用来拆分 AI 一次提交的大改动 |
 | Checkout Revision 遇到冲突的本地改动 | 和切换分支一样，提示 Smart Checkout / Force Checkout | **待做** | 现在只报错，要求先提交或搁置。和分支切换保持一致 |
@@ -55,10 +55,9 @@ M0–M5 已实现。技术栈：Go + Wails v3.1.0 + React/TypeScript + Monaco。
 按优先级：
 
 1. **Fixup… / Squash Into…（JetBrains 语义）**：在 Log 里选中一个提交，选 Fixup… 或 Squash Into…，打开提交窗口并显示目标提交。提交按钮变成 Commit and Rebase：用勾选的文件、hunk、行提交一个 `fixup!` 或 `squash!` 提交（Squash Into 可以编辑信息），然后执行 `git rebase --autosquash`，没勾选的改动用 `--autostash` 保留。目标提交已推送时先警告（和 Edit Commit Message 一样）。去掉现在“合进父提交”的单选 Fixup… / Squash Into…。
-2. **按选择搁置**：Shelve 使用和提交相同的勾选；只勾了部分 hunk 或行的文件，只搁置并回滚选中的部分。DiffView 里的行选择菜单加 Shelve Selected Lines…。
-3. **Checkout Revision 的 Smart Checkout**：本地改动和目标提交冲突时，弹出和分支切换相同的 Smart Checkout / Force Checkout 选择。
-4. **Git Console 保存 stdout**：和 stderr 一样截断后保存，展开时一起显示。
-5. **Extract Selected Changes to Separate Commit**：在 Log 的提交详情里选几个文件，把它们的改动拆成一个单独的提交（只限当前分支上未推送的提交，推送过的先警告）。
+2. **Checkout Revision 的 Smart Checkout**：本地改动和目标提交冲突时，弹出和分支切换相同的 Smart Checkout / Force Checkout 选择。
+3. **Git Console 保存 stdout**：和 stderr 一样截断后保存，展开时一起显示。
+4. **Extract Selected Changes to Separate Commit**：在 Log 的提交详情里选几个文件，把它们的改动拆成一个单独的提交（只限当前分支上未推送的提交，推送过的先警告）。
 
 ---
 
@@ -101,6 +100,7 @@ M0–M5 已实现。技术栈：Go + Wails v3.1.0 + React/TypeScript + Monaco。
 - **按行勾选**：在一个 hunk 里只选某几行
 - diff 和文件查看器都**只读**。改代码在 IDE 或 agent 里做；按 hunk 回滚这类 git 操作保留
 - 每个 hunk 有回滚按钮（把这个 hunk 恢复成 HEAD 的内容）
+- 右键菜单：Include / Exclude Selected Lines in Commit、Rollback Selected Lines…、Shelve Selected Changes…（选中范围碰到的整个 hunk）
 - 在当前文件的最后一个改动按 F7，跳到下一个文件的第一个改动
 
 ### 1.3 部分提交（实现要点）
@@ -120,7 +120,7 @@ M0–M5 已实现。技术栈：Go + Wails v3.1.0 + React/TypeScript + Monaco。
 - 历史提交信息（最近的提交信息列表）
 - 作者覆盖（`--author`）、Sign-off；签名遵循 git 配置（`commit.gpgsign`）
 - 显示提交身份（`user.name` / `user.email`），没配置时提示
-- 提交按钮下拉：**Commit**、**Commit and Push…**（⌥⌘K）、Create Patch
+- 提交按钮下拉：**Commit**、**Commit and Push…**（⌥⌘K）、Create Patch、Shelve Checked Changes…
 - Commit and Rebase（Fixup / Squash Into 的目标提交）**（待做）**，见“待做”第 1 条
 
 ### 1.6 提交前检查
@@ -136,7 +136,12 @@ M0–M5 已实现。技术栈：Go + Wails v3.1.0 + React/TypeScript + Monaco。
 
 ### 1.8 Shelve（搁置）
 - 把选中的文件、目录或 Changelist 搁置：生成补丁文件保存起来，然后从工作区撤掉
-- 按勾选的 hunk 或行搁置 **（待做）**，见“待做”第 2 条
+- 只搁置文件的一部分：
+  - 提交按钮下拉的 **Shelve Checked Changes…**：搁置勾选的文件、hunk 和行，和提交用同一套勾选。搁置后这些文件取消勾选，剩下的改动不会被顺带勾上
+  - diff 右键的 **Shelve Selected Changes…**：搁置选中范围碰到的整个 hunk
+  - 只搁置并回滚选中的部分，其余改动留在工作区。补丁相对 HEAD 保存，和整文件搁置的格式一样
+  - 只有修改过的文件能拆开搁置；新文件、删除的文件只能整文件搁置。勾选的内容和磁盘上不一致时拒绝搁置
+- 恢复时先直接应用补丁；文件在搁置后又改过（比如部分搁置时留下的改动紧挨着搁置的改动），就对每个修改过的文件做三方合并（搁置时的 HEAD 版本、工作区、HEAD 加补丁）。有冲突时什么都不改，Shelf 保留，并列出冲突的文件
 - Shelf 列表：查看内容、恢复（可以只恢复一部分，恢复到指定 Changelist）、重命名、删除、导出补丁
 - 存放位置：`.git/quickcommit/shelf/`
 - 和 Stash 分开，两者都有（Stash 见 M5）

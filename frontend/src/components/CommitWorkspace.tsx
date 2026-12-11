@@ -274,6 +274,13 @@ export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted
   );
 
   const onRollbackPart = useCallback((path: string, sel: FileSelection, what: string) => rollbackSelection(root, sel, what), [root]);
+  // The file's diff changes, so its line selection can't carry over: a partly included file is left out
+  // rather than widened to the whole file.
+  const onShelvePart = useCallback(
+    (path: string, sel: FileSelection) =>
+      shelvePaths(root, [], { partial: [sel], onShelved: () => partialRef.current.has(path) && toggleCheck([path], false) }),
+    [root, toggleCheck],
+  );
 
   // F7 on the last change of a file goes to the next file (expanding folders on the way).
   const onNavigateFile = useCallback(
@@ -436,6 +443,14 @@ export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted
         onClick: () => {
           const s = commitSelection();
           createPatchFrom(s.paths, s.partial);
+        },
+      },
+      {
+        label: "Shelve Checked Changes…",
+        disabled: selectedCount === 0 || committing,
+        onClick: () => {
+          const s = commitSelection();
+          shelvePaths(root, s.paths, { partial: s.partial, onShelved: () => toggleCheck(s.all, false) });
         },
       },
     ]);
@@ -886,6 +901,7 @@ export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted
             onInclusionChange={onInclusionChange}
             onHunksLoaded={onHunksLoaded}
             onRollback={onRollbackPart}
+            onShelve={onShelvePart}
             onNavigateFile={onNavigateFile}
           />
         </div>
