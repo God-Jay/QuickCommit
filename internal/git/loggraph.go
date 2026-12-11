@@ -185,13 +185,17 @@ func javaHash(s string) int32 {
 	return h
 }
 
-// Ref ranks for head order: main branches first, then other local branches,
-// remote branches, tags, a detached HEAD, commits without refs.
+// Ref ranks for head order, as GitRefManager's GitBranchLayoutComparator:
+// the remote main branch first, then other remote branches, the local main
+// branch, other local branches, tags, a detached HEAD, commits without refs.
+// Walking remote branches first gives the pushed part of a branch the remote
+// branch's colour, and its unpushed commits the local branch's. A commit with
+// several refs is coloured by the one ranked first (origin/main over main).
 const (
-	refRankMain = iota
-	refRankLocal
-	refRankRemoteMain
+	refRankRemoteMain = iota
 	refRankRemote
+	refRankMain
+	refRankLocal
 	refRankTag
 	refRankHead
 	refRankNone

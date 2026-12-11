@@ -127,6 +127,17 @@ func TestGraphHeadOrder(t *testing.T) {
 	if p.color[2] != javaHash("main") || p.color[0] != javaHash("feature") || p.color[1] != javaHash("feature") {
 		t.Fatalf("colours %v", p.color)
 	}
+	// As GoLand: with main ahead of origin/main, the unpushed commit has
+	// main's colour and the pushed ones origin/main's.
+	parents = [][]int32{{1}, {2}, {}}
+	refs = map[int32]graphRef{
+		0: {name: "main", rank: refRankMain, branch: true},
+		1: {name: "origin/main", rank: refRankRemoteMain, branch: true},
+	}
+	p = newPermGraph(parents, refs)
+	if p.color[0] != javaHash("main") || p.color[1] != javaHash("origin/main") || p.color[2] != javaHash("origin/main") {
+		t.Fatalf("unpushed colours %v", p.color)
+	}
 	if rank, name, ok := refRank("refs/remotes/origin/HEAD"); ok {
 		t.Fatalf("origin/HEAD ranked %d %s", rank, name)
 	}
