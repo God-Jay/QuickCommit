@@ -93,6 +93,14 @@
 .qc-time-filter button.link.qc-show-all { color: var(--accent); font-weight: 500; }
 .qc-time-filter button.link.qc-show-all:hover:not(:disabled) { color: var(--accent); text-decoration: underline; }
 
+/* What the checked files are, next to "N of M selected": "7 added  4 modified". */
+.qc-checked-kinds {
+  display: inline-flex;
+  gap: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
 .qc-diff-summary {
   color: var(--muted);
   font-size: 12px;

@@ -229,6 +229,18 @@ export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted
   const selectedCount = checkablePaths.filter((p) => checked.has(p)).length;
   const partialCount = checkablePaths.filter((p) => partial.has(p)).length;
   const hasHead = !!branch?.oid;
+  /** The checked files by what the commit does to them; unversioned ones are added by it. */
+  const checkedKinds = useMemo(() => {
+    const n = { added: 0, modified: 0, renamed: 0, deleted: 0 };
+    for (const c of shown) {
+      if (!isCheckable(c) || !checked.has(c.path)) continue;
+      if (c.status === Status.StatusAdded || c.status === Status.StatusUntracked) n.added++;
+      else if (c.status === Status.StatusRenamed) n.renamed++;
+      else if (c.status === Status.StatusDeleted) n.deleted++;
+      else n.modified++;
+    }
+    return (Object.keys(n) as (keyof typeof n)[]).filter((k) => n[k] > 0).map((k) => ({ kind: k, count: n[k] }));
+  }, [shown, checked]);
 
   // ---- hunk and line selection --------------------------------------------
 
@@ -670,6 +682,16 @@ export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted
   const commitLabel = committing ? "Committing…" : `${amend ? "Amend Commit" : "Commit"}${pushArmed ? " and Push…" : ""}`;
   const selectionText = `${selectedCount} of ${checkablePaths.length} ${mode === "dialog" ? (checkablePaths.length === 1 ? "file " : "files ") : ""}selected${partialCount > 0 ? ` (${partialCount} partially)` : ""}`;
 
+  const kindsSummary = checkedKinds.length > 0 && (
+    <span className="qc-checked-kinds">
+      {checkedKinds.map((k) => (
+        <span key={k.kind} className={`st-${k.kind}`}>
+          {k.count} {k.kind}
+        </span>
+      ))}
+    </span>
+  );
+
   const commitButton = (
     <span className="qc-split">
       <button className="primary" onClick={() => commit(false)} disabled={!canCommit} title={`${isMac ? "⌘" : "Ctrl+"}Enter`}>
@@ -845,6 +867,7 @@ export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted
               {mode === "tool" && (
                 <div className="tool-commit-bar">
                   <span className="selection">{selectionText}</span>
+                  {kindsSummary}
                   <span className="spacer" />
                   {commitButton}
                 </div>
@@ -892,6 +915,7 @@ export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted
               {branchLabel && <span className="branch">{branchLabel}</span>}
             </span>
             <span className="selection">{selectionText}</span>
+            {kindsSummary}
             <span className="spacer" />
             <button onClick={onClose} disabled={committing}>
               Cancel
