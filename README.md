@@ -93,12 +93,12 @@ unstage model instead.
 - Rollback files, hunks or lines (`⌥⌘Z`); Add, Add to `.gitignore`, Show Diff, Compare with Clipboard
 - Changelists (`F6` to move), Shelve and Unshelve, including partial unshelve
 - Side-by-side or unified diff, word-level highlight, syntax highlight, ignore whitespace, `F7`/`⇧F7` navigation
-- Diffs and the Changes view can open as separate windows
+- A commit's changes from the Log open in their own window, and can be moved back into the main window
 
 **Log and branches**
 - Git log with a branch graph like GoLand's; filter by branch, author, date, path and text; resizable columns
 - Commit details with the changed-file tree and diff; compare two commits
-- Cherry-pick, revert, reset (soft / mixed / hard / keep), interactive rebase, reword, fixup, squash, drop
+- Cherry-pick, revert, reset (soft / mixed / hard / keep), interactive rebase (pick / reword / edit / squash / fixup / drop), edit message, squash commits, drop
 - Branch popup: checkout, Smart Checkout, new branch, rename, delete, merge, rebase, compare, favourites
 - Fetch, Pull, Push window (`⇧⌘K`, `--force-with-lease`), Update Project (`⌘T`), in-app credential prompts
 - Remotes, clone, tags
@@ -111,11 +111,24 @@ unstage model instead.
 
 **Tools**
 - Stash, create / apply patch, worktrees, Git console, settings, auto-fetch
+- Terminal tool window (`⌥F12`) with your shell, one per tab; Open in Terminal on files and folders
 
 ## Install
 
-There are no prebuilt binaries yet. Build from source (macOS is the main target;
-Windows and Linux builds come from Wails but are less tested):
+Tagged versions are published on [GitHub Releases](https://github.com/God-Jay/QuickCommit/releases)
+for macOS 12 or later: `macos-universal` (Apple Silicon and Intel) and
+`macos-arm64` (Apple Silicon only, smaller). The app is ad-hoc signed, not
+notarized. If macOS says it is damaged or can't be opened, move it to
+`/Applications` and run:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/quickcommit.app
+```
+
+The command-line entry is `/Applications/quickcommit.app/Contents/MacOS/quickcommit`.
+
+Or build from source (macOS is the main target; Windows and Linux builds come
+from Wails but are less tested):
 
 ```bash
 # Go 1.26+, Node.js with npm, and the Wails v3 CLI
@@ -133,12 +146,15 @@ quickcommit commit [path]   # only the commit window (for an IDE external tool),
 ```
 
 The app runs once: launching it again hands the arguments to the running copy.
+`quickcommit commit` is the exception. It runs as its own process so it can wait
+for the window to close and print the result.
 Closing the main window keeps it in the menu bar; quit from the menu bar icon.
 
 - **Projects tab**: a card per repository with branch, ahead/behind, changes
   and the last commit, updated live as files change.
-- **Project tabs**: IDE-style tool windows. Commit (`⌘0`) on the left, Git log
-  (`⌘9`) at the bottom, the branch widget at the top. `⌘K` opens the commit window.
+- **Project tabs**: IDE-style tool windows. Commit (`⌘0`) and Project (`⌘1`) on
+  the left; Git log (`⌘9`), History, Stash, Console and Terminal (`⌥F12`) at the
+  bottom; the branch widget at the top. `⌘K` opens the commit window.
 - **Menu bar icon**: every project's branch and changes; click one to open it.
 
 | Key | Action |
@@ -151,7 +167,8 @@ Closing the main window keeps it in the menu bar; quit from the menu bar icon.
 | `⌥⌘Z` | Rollback |
 | `F6` | Move to another changelist |
 | `⌘D` | Show diff |
-| `⌘0` / `⌘9` | Toggle the Commit / Git tool window |
+| `⌘0` / `⌘9` / `⌘1` | Toggle the Commit / Git / Project tool window |
+| `⌥F12` | Toggle the Terminal |
 | `⇧⌘O` / `⌘E` / `⇧⌘F` | Go to File / Recent Files / Find in Files |
 | `⌃V` | VCS operations popup |
 | `Esc` | Close the commit window (the message draft is kept) |
@@ -164,7 +181,7 @@ On Windows and Linux, `⌘` is `Ctrl`.
 ### Open the commit window from your editor
 
 **GoLand / IntelliJ IDEA / other JetBrains IDEs**: Settings → Tools → External Tools → `+`:
-- Program: the full path to `bin/quickcommit`
+- Program: `/Applications/quickcommit.app/Contents/MacOS/quickcommit` (or the full path to `bin/quickcommit` if you built it)
 - Arguments: `commit $ProjectFileDir$`
 
 Then bind it under Settings → Keymap → External Tools.
@@ -232,7 +249,7 @@ testing happen on macOS; the Windows credential prompt is untested.
 
 ## Known limitations
 
-- Changelists work per file; a single file's hunks can't yet be split across changelists.
+- Changelists work per file, by design. Shelve works on whole files for now (shelving selected hunks and lines is planned); to set part of a file aside, commit the part you want first, then shelve the file.
 - Renamed, binary and submodule files commit as whole files.
 - The merge tool doesn't handle delete/modify or binary conflicts (use Accept Yours / Theirs).
 - Interactive rebase doesn't cross merge commits.
@@ -261,6 +278,7 @@ windowservice.go         main window, commit window, menu bar panel
 internal/git/            git CLI wrapper: status, diff, commit, log, branches, blame, merge…
 internal/changes/        changelists and shelf
 internal/askpass/        credential prompts for git
+internal/settings/       global settings
 internal/project/        persisted project list and open tabs
 internal/watch/          debounced file watching (FSEvents on macOS)
 frontend/src/
@@ -270,7 +288,8 @@ frontend/src/
   tree.ts, monaco.ts     change tree model; trimmed Monaco build
 ```
 
-The full feature spec and priorities (in Chinese) are in
+The feature spec, the design decisions made against current JetBrains IDEs and
+the to-do list (in Chinese) are in
 [docs/goland-git-features.md](docs/goland-git-features.md).
 
 ## Contributing

@@ -81,12 +81,12 @@ stage / unstage（暂存区）模型。
 - 按文件、hunk、行回滚（`⌥⌘Z`）；Add、加入 `.gitignore`、Show Diff、与剪贴板比较
 - Changelist（`F6` 移动）、Shelve 和 Unshelve，支持部分恢复
 - 双栏或单栏 diff、字词级高亮、语法高亮、忽略空白、`F7`/`⇧F7` 跳转
-- diff 和 Changes 视图都可以在独立窗口打开
+- Log 里提交的改动可以在独立窗口打开，也可以放回主窗口
 
 **Log 和分支**
 - 和 GoLand 一样的分支图 Log；按分支、作者、日期、路径、文本过滤；列宽可拖动
 - 提交详情里有改动文件树和 diff；可以对比两个提交
-- Cherry-pick、Revert、Reset（soft / mixed / hard / keep）、交互式 rebase、reword、fixup、squash、drop
+- Cherry-pick、Revert、Reset（soft / mixed / hard / keep）、交互式 rebase（pick / reword / edit / squash / fixup / drop）、修改提交信息、合并多个提交、drop
 - 分支弹窗：checkout、Smart Checkout、新建、重命名、删除、merge、rebase、比较、收藏
 - Fetch、Pull、Push 窗口（`⇧⌘K`，默认 `--force-with-lease`）、Update Project（`⌘T`）、界面内认证弹窗
 - 远程管理、Clone、标签
@@ -99,11 +99,22 @@ stage / unstage（暂存区）模型。
 
 **工具**
 - Stash、创建 / 应用补丁、worktree、Git 控制台、设置、自动 fetch
+- Terminal 工具窗口（`⌥F12`），每个标签一个你自己的 shell；文件和目录的右键菜单里有 Open in Terminal
 
 ## 安装
 
-暂时还没有预编译的安装包，需要从源码构建（主要支持 macOS；Windows 和 Linux 可以通过 Wails 构建，
-但测试较少）：
+打了版本标签的版本会发布在 [GitHub Releases](https://github.com/God-Jay/QuickCommit/releases)，
+支持 macOS 12 及以上：`macos-universal`（Apple Silicon 和 Intel 都能用）和 `macos-arm64`
+（只支持 Apple Silicon，体积更小）。应用是 ad-hoc 签名，没有公证。如果 macOS 提示已损坏或无法打开，
+把它移到 `/Applications` 后运行：
+
+```bash
+xattr -dr com.apple.quarantine /Applications/quickcommit.app
+```
+
+命令行入口是 `/Applications/quickcommit.app/Contents/MacOS/quickcommit`。
+
+也可以从源码构建（主要支持 macOS；Windows 和 Linux 可以通过 Wails 构建，但测试较少）：
 
 ```bash
 # 需要 Go 1.26+、Node.js（带 npm）和 Wails v3 CLI
@@ -120,12 +131,13 @@ quickcommit [path]          # 打开应用；添加并打开 path 处的仓库
 quickcommit commit [path]   # 只打开提交窗口（给 IDE 外部工具用），结束后输出结果
 ```
 
-应用单实例运行：再次启动会把参数交给已经在运行的实例。
+应用单实例运行：再次启动会把参数交给已经在运行的实例。`quickcommit commit` 例外，它作为单独的进程运行，
+这样才能等窗口关闭后输出结果。
 关闭主窗口后应用留在菜单栏；从菜单栏图标退出。
 
 - **Projects 标签页**：每个仓库一张卡片，显示分支、ahead/behind、改动和最近一次提交，随文件变化实时更新。
-- **项目标签页**：IDE 风格的工具窗口。左边是 Commit（`⌘0`），下面是 Git Log（`⌘9`），
-  顶部是分支控件。`⌘K` 打开提交窗口。
+- **项目标签页**：IDE 风格的工具窗口。左边是 Commit（`⌘0`）和 Project（`⌘1`）；下面是 Git Log（`⌘9`）、
+  History、Stash、Console 和 Terminal（`⌥F12`）；顶部是分支控件。`⌘K` 打开提交窗口。
 - **菜单栏图标**：所有项目的分支和改动；点一个就打开它。
 
 | 快捷键 | 功能 |
@@ -138,7 +150,8 @@ quickcommit commit [path]   # 只打开提交窗口（给 IDE 外部工具用）
 | `⌥⌘Z` | 回滚 |
 | `F6` | 移动到另一个 Changelist |
 | `⌘D` | 显示 diff |
-| `⌘0` / `⌘9` | 切换 Commit / Git 工具窗口 |
+| `⌘0` / `⌘9` / `⌘1` | 切换 Commit / Git / Project 工具窗口 |
+| `⌥F12` | 切换 Terminal |
 | `⇧⌘O` / `⌘E` / `⇧⌘F` | Go to File / 最近文件 / Find in Files |
 | `⌃V` | VCS 操作弹窗 |
 | `Esc` | 关闭提交窗口（保留提交信息草稿） |
@@ -151,7 +164,7 @@ Windows 和 Linux 上 `⌘` 对应 `Ctrl`。
 ### 在编辑器里打开提交窗口
 
 **GoLand / IntelliJ IDEA / 其他 JetBrains IDE**：Settings → Tools → External Tools → `+`：
-- Program：`bin/quickcommit` 的完整路径
+- Program：`/Applications/quickcommit.app/Contents/MacOS/quickcommit`（自己构建的话用 `bin/quickcommit` 的完整路径）
 - Arguments：`commit $ProjectFileDir$`
 
 然后在 Settings → Keymap → External Tools 里绑定快捷键。
@@ -207,7 +220,7 @@ Windows 和 Linux 上 `⌘` 对应 `Ctrl`。
 
 ## 已知限制
 
-- Changelist 以文件为单位，同一个文件的不同 hunk 还不能分到不同的 Changelist。
+- Changelist 按设计以文件为单位。Shelve 目前也只能整文件搁置（按 hunk 和行搁置已列入计划）；想先放下文件里的一部分改动，可以先提交想要的部分，再搁置这个文件。
 - 重命名、二进制和子模块文件只能整文件提交。
 - 合并工具不处理 delete/modify 和二进制冲突（请用 Accept Yours / Theirs）。
 - 交互式 rebase 不能跨越 merge commit。
@@ -225,7 +238,7 @@ go test ./internal/...           # git 层测试（真实 git + 临时仓库）
 打开 http://localhost:8765（`?view=tray` 和 `?view=commit&root=…` 显示其他窗口）。
 `QUICKCOMMIT_CONFIG_DIR` 让测试不影响你真实的项目列表。
 
-代码结构见 [英文 README](README.md#layout)，完整的功能规格和优先级见
+代码结构见 [英文 README](README.md#layout)。功能规格、对照最新 JetBrains IDE 做的需求取舍和待做清单见
 [docs/goland-git-features.md](docs/goland-git-features.md)。
 
 ## 参与贡献
