@@ -260,7 +260,8 @@ textarea.input {
   display: flex;
   flex-direction: column;
   border-bottom: 1px solid var(--border);
-  background: var(--panel);
+  /* A light accent tint, so a running push or fetch stands apart from the panels. */
+  background: color-mix(in srgb, var(--accent) 8%, var(--panel));
 }
 
 .op {
