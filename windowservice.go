@@ -83,6 +83,7 @@ type spareWindow struct {
 const (
 	changesWidth  = 1280
 	changesHeight = 820
+	changesKind   = "changes" // for windowPlaces
 )
 
 func changesTitle(spec ChangesSpec) string {
@@ -92,10 +93,10 @@ func changesTitle(spec ChangesSpec) string {
 	return spec.Title
 }
 
-// newChangesWindow creates a changes window for the URL; *id is set once it
-// shows changes. Call it without holding changesWindows: creating a window
-// waits for the main thread, where the closing hooks take that lock.
-func newChangesWindow(name, title, url string, hidden bool, id *string) *application.WebviewWindow {
+// newChangesWindow creates a hidden changes window for the URL; *id is set
+// once it shows changes. Call it without holding changesWindows: creating a
+// window waits for the main thread, where the closing hooks take that lock.
+func newChangesWindow(name, title, url string, id *string) *application.WebviewWindow {
 	w := application.Get().Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:             name,
 		Title:            title,
@@ -103,11 +104,18 @@ func newChangesWindow(name, title, url string, hidden bool, id *string) *applica
 		Height:           changesHeight,
 		MinWidth:         640,
 		MinHeight:        400,
-		Hidden:           hidden,
+		Hidden:           true,
 		BackgroundColour: application.NewRGB(30, 31, 34),
 		URL:              url,
 	})
 	w.RegisterHook(events.Common.WindowClosing, func(*application.WindowEvent) {
+		changesWindows.Lock()
+		shown := *id != ""
+		changesWindows.Unlock()
+		// Outside the lock: reading the bounds waits for the main thread.
+		if shown {
+			rememberPlace(changesKind, w)
+		}
 		changesWindows.Lock()
 		defer changesWindows.Unlock()
 		if *id != "" {
@@ -138,7 +146,7 @@ func prepareSpare() {
 	changesWindows.spare = sp
 	changesWindows.Unlock()
 
-	w := newChangesWindow("changes-spare:"+sp.token, "Changes", "/?view=changes&spare="+sp.token, true, sp.id)
+	w := newChangesWindow("changes-spare:"+sp.token, "Changes", "/?view=changes&spare="+sp.token, sp.id)
 	changesWindows.Lock()
 	sp.w = w
 	changesWindows.Unlock()
@@ -172,7 +180,8 @@ func (s *WindowService) WaitForChanges(ctx context.Context, token string) string
 }
 
 // OpenChangesWindow shows changed files and their diffs in a window of its
-// own: the spare one if it is loaded, else a new one.
+// own: the spare one if it is loaded, else a new one. It opens where one was
+// last closed (see placeWindow).
 func (s *WindowService) OpenChangesWindow(spec ChangesSpec) {
 	changesWindows.Lock()
 	changesWindows.next++
@@ -187,18 +196,25 @@ func (s *WindowService) OpenChangesWindow(spec ChangesSpec) {
 		changesWindows.wins[id] = w
 		sp.assign <- id
 	}
+	var others []*application.WebviewWindow
+	for oid, o := range changesWindows.wins {
+		if oid != id {
+			others = append(others, o)
+		}
+	}
 	changesWindows.Unlock()
 
 	if w != nil {
 		w.SetTitle(changesTitle(spec))
-		w.Show()
 	} else {
 		idp := id
-		w = newChangesWindow("changes:"+id, changesTitle(spec), "/?view=changes&id="+id, false, &idp)
+		w = newChangesWindow("changes:"+id, changesTitle(spec), "/?view=changes&id="+id, &idp)
 		changesWindows.Lock()
 		changesWindows.wins[id] = w
 		changesWindows.Unlock()
 	}
+	placeWindow(w, changesKind, changesWidth, changesHeight, others)
+	w.Show()
 	w.Focus()
 
 	// Load the next spare while the user looks at this one.

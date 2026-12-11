@@ -81,7 +81,7 @@ stage / unstage（暂存区）模型。
 - 按文件、hunk、行回滚（`⌥⌘Z`）；Add、加入 `.gitignore`、Show Diff、与剪贴板比较
 - Changelist（`F6` 移动）；按整个文件，或只按勾选的 hunk 和行搁置（提交按钮下拉的 Shelve Checked Changes…、diff 右键的 Shelve Selected Changes…）；Unshelve 可以整体或部分恢复，并和之后的改动合并
 - 双栏或单栏 diff、字词级高亮、语法高亮、忽略空白、`F7`/`⇧F7` 跳转
-- Log 里提交的改动可以在独立窗口打开，也可以放回主窗口
+- Log 里提交的改动可以在独立窗口打开（回到上次关闭时的位置，哪块屏幕都可以），也可以放回主窗口
 
 **Log 和分支**
 - 和 GoLand 一样的分支图 Log；按分支、作者、日期、路径、文本过滤；列宽可拖动

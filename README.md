@@ -94,7 +94,7 @@ unstage model instead.
 - Rollback files, hunks or lines (`⌥⌘Z`); Add, Add to `.gitignore`, Show Diff, Compare with Clipboard
 - Changelists (`F6` to move); Shelve whole files, or only the checked hunks and lines (Shelve Checked Changes… in the commit button menu, Shelve Selected Changes… in the diff); Unshelve, fully or in part, merging with what changed since
 - Side-by-side or unified diff, word-level highlight, syntax highlight, ignore whitespace, `F7`/`⇧F7` navigation
-- A commit's changes from the Log open in their own window, and can be moved back into the main window
+- A commit's changes from the Log open in their own window, where you last closed one (on any display), and can be moved back into the main window
 
 **Log and branches**
 - Git log with a branch graph like GoLand's; filter by branch, author, date, path and text; resizable columns

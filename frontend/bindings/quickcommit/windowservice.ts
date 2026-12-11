@@ -47,7 +47,8 @@ export function LeaveTrayDetails(): $CancellablePromise<void> {
 
 /**
  * OpenChangesWindow shows changed files and their diffs in a window of its
- * own: the spare one if it is loaded, else a new one.
+ * own: the spare one if it is loaded, else a new one. It opens where one was
+ * last closed (see placeWindow).
  */
 export function OpenChangesWindow(spec: $models.ChangesSpec): $CancellablePromise<void> {
     return $Call.ByID(1135895502, spec);
