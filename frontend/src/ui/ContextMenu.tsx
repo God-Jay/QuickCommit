@@ -7,6 +7,8 @@ export interface MenuItem {
   shortcut?: string;
   disabled?: boolean;
   danger?: boolean;
+  /** For a choice among the items: true marks the current one. Leave unset on plain items. */
+  checked?: boolean;
   separator?: boolean;
   onClick?: () => void;
   submenu?: MenuItem[];
@@ -16,13 +18,18 @@ interface Open {
   x: number;
   y: number;
   items: MenuItem[];
+  minWidth?: number;
 }
 const menu = createStore<Open | null>(null);
 
 /** Shows a context menu at the mouse position. Falsy entries are skipped. */
-export function showContextMenu(e: { clientX: number; clientY: number; preventDefault?: () => void }, items: (MenuItem | false | null | undefined)[]) {
+export function showContextMenu(
+  e: { clientX: number; clientY: number; preventDefault?: () => void },
+  items: (MenuItem | false | null | undefined)[],
+  opts: { minWidth?: number } = {},
+) {
   e.preventDefault?.();
-  menu.set({ x: e.clientX, y: e.clientY, items: items.filter(Boolean) as MenuItem[] });
+  menu.set({ x: e.clientX, y: e.clientY, items: items.filter(Boolean) as MenuItem[], minWidth: opts.minWidth });
 }
 
 export function closeContextMenu() {
@@ -45,10 +52,10 @@ export function ContextMenuHost() {
     };
   }, [open]);
   if (!open) return null;
-  return <MenuList items={open.items} x={open.x} y={open.y} />;
+  return <MenuList items={open.items} x={open.x} y={open.y} minWidth={open.minWidth} />;
 }
 
-function MenuList({ items, x, y }: { items: MenuItem[]; x: number; y: number }) {
+function MenuList({ items, x, y, minWidth }: { items: MenuItem[]; x: number; y: number; minWidth?: number }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ x, y });
   const [sub, setSub] = useState<{ index: number; x: number; y: number } | null>(null);
@@ -65,7 +72,7 @@ function MenuList({ items, x, y }: { items: MenuItem[]; x: number; y: number }) 
   }, [x, y]);
 
   return (
-    <div ref={ref} className="context-menu" style={{ left: pos.x, top: pos.y }} onMouseDown={(e) => e.stopPropagation()} role="menu">
+    <div ref={ref} className="context-menu" style={{ left: pos.x, top: pos.y, minWidth }} onMouseDown={(e) => e.stopPropagation()} role="menu">
       {items.map((item, i) =>
         item.separator ? (
           <div key={i} className="menu-sep" role="separator" />
@@ -87,6 +94,7 @@ function MenuList({ items, x, y }: { items: MenuItem[]; x: number; y: number }) 
               item.onClick?.();
             }}
           >
+            {item.checked !== undefined && <span className="menu-check">{item.checked ? "✓" : ""}</span>}
             <span className="menu-label">{item.label}</span>
             {item.shortcut && <span className="menu-shortcut">{item.shortcut}</span>}
             {item.submenu && <span className="menu-arrow">›</span>}

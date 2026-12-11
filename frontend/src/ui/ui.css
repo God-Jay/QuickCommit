@@ -178,6 +178,11 @@ textarea.input {
 .menu-label {
   flex: 1;
 }
+.menu-check {
+  width: 12px;
+  margin-right: -10px;
+  text-align: center;
+}
 
 .menu-shortcut,
 .menu-arrow {

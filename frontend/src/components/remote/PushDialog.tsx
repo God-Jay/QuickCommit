@@ -4,9 +4,11 @@ import type { Change, CommitInfo, OutgoingChanges, PushOptions, PushTarget } fro
 import { hotkeyLabel } from "../../hotkeys";
 import { getSettings } from "../../settings";
 import { confirm } from "../../ui/confirm";
+import { showContextMenu } from "../../ui/ContextMenu";
 import { Dialog, openDialog } from "../../ui/Dialog";
 import { notify, notifyError } from "../../ui/toast";
-import { errorMessage, usePrefersDark } from "../../util";
+import { ChevronDown } from "../../icons";
+import { errorMessage, usePersistentState, usePrefersDark } from "../../util";
 import { CommitRow, FileRow, reportIntegrate } from "../branches";
 import { diffSides } from "../branches/FilesDiff";
 import { RevisionDiff } from "../RevisionDiff";
@@ -64,7 +66,11 @@ function PushDialog({ root, info, upTo, close }: { root: string; info: PushTarge
   const [all, setAll] = useState<OutgoingChanges | null>(null);
   const [allOpen, setAllOpen] = useState(true);
   const [selected, setSelected] = useState<Selection | null>(null);
-  const [tags, setTags] = useState("");
+  // As in GoLand, remembered between pushes: whether to push tags, and which.
+  // All = git push --tags; Current Branch = --follow-tags (annotated tags on the pushed commits).
+  const [pushTags, setPushTags] = usePersistentState("qc.push.tags", false);
+  const [tagMode, setTagMode] = usePersistentState<"all" | "follow">("qc.push.tagMode", "all");
+  const tags = pushTags ? tagMode : "";
   const [force, setForce] = useState(false);
   const [targetExists, setTargetExists] = useState(true);
   const [protectedBranches, setProtected] = useState<string[]>([]);
@@ -150,14 +156,34 @@ function PushDialog({ root, info, upTo, close }: { root: string; info: PushTarge
       height={620}
       footer={
         <>
-          <label className="field-row rm-footer-opt" title="Push tags along with the commits">
-            Push tags:
-            <select className="input" value={tags} onChange={(e) => setTags(e.target.value)}>
-              <option value="">None</option>
-              <option value="follow">Annotated tags on these commits</option>
-              <option value="all">All tags</option>
-            </select>
-          </label>
+          <span className="field-row rm-footer-opt">
+            <label className="field-row" title="Push tags along with the commits">
+              <input type="checkbox" checked={pushTags} onChange={(e) => setPushTags(e.target.checked)} />
+              Push tags:
+            </label>
+            <button
+              type="button"
+              className="rm-tag-mode"
+              aria-haspopup="menu"
+              aria-label="Which tags to push"
+              disabled={!pushTags}
+              title={tagMode === "all" ? "Every local tag (git push --tags)" : "Annotated tags on the pushed commits (git push --follow-tags)"}
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                showContextMenu(
+                  { clientX: r.left, clientY: r.bottom + 2 },
+                  [
+                    { label: "All", checked: tagMode === "all", onClick: () => setTagMode("all") },
+                    { label: "Current Branch", checked: tagMode === "follow", onClick: () => setTagMode("follow") },
+                  ],
+                  { minWidth: r.width },
+                );
+              }}
+            >
+              <span>{tagMode === "all" ? "All" : "Current Branch"}</span>
+              <ChevronDown size={14} />
+            </button>
+          </span>
           <label className="field-row rm-footer-opt" title={isProtected ? `${target} is a protected branch` : "Uses --force-with-lease"}>
             <input type="checkbox" checked={force && !isProtected} disabled={isProtected} onChange={(e) => setForce(e.target.checked)} />
             Force push{isProtected ? " (protected branch)" : ""}
