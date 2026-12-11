@@ -80,7 +80,10 @@ jobs:
           ditto -c -k --keepParent bin/quickcommit.app "dist/QuickCommit-${VERSION}-macos-universal.zip"
       - name: Build the Apple Silicon app bundle
         # Rebuilds bin/quickcommit.app as an arm64-only bundle, about half the size of the universal one.
+        # bin/quickcommit is still the universal binary from the step above. go build refuses to
+        # overwrite a fat Mach-O ("already exists and is not an object file"), so remove it first.
         run: |
+          rm -f bin/quickcommit
           wails3 task darwin:package ARCH=arm64
           ARCHS=$(lipo -archs bin/quickcommit.app/Contents/MacOS/quickcommit)
           echo "arm64 bundle architectures: $ARCHS"
