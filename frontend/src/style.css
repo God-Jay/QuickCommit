@@ -676,7 +676,14 @@ button.link:hover:not(:disabled) {
   --wails-draggable: no-drag;
 }
 .title-tab:hover { background: var(--hover); color: var(--text); }
-.title-tab.active { background: var(--selected-inactive); color: var(--text); font-weight: 600; }
+/* The current project: the selection blue with an accent outline, so it stands out among several tabs. */
+.title-tab.active {
+  background: var(--selected);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.title-tab.active .title-tab-close:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .title-tab.home,
 .title-tab.add { flex: none; width: 28px; padding: 0; justify-content: center; }
 .title-tab-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
