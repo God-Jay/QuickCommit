@@ -5,6 +5,7 @@ import { hasAction, runAction } from "../../actions";
 import { confirm, prompt } from "../../ui/confirm";
 import type { MenuItem } from "../../ui/ContextMenu";
 import { Dialog, openDialog } from "../../ui/Dialog";
+import { TagNameHint } from "../../ui/TagNameHint";
 import { notify, notifyError } from "../../ui/toast";
 import { WORKTREE } from "../RevisionDiff";
 import { openChanges } from "./ChangesWindow";
@@ -438,8 +439,9 @@ function NewTagDialog({ hash, close }: { hash: string; close: (v?: { name: strin
     >
       <label className="field">
         <span>Tag name</span>
-        <input className="input" value={name} onChange={(e) => setName(e.target.value)} />
+        <input className="input" value={name} autoFocus onChange={(e) => setName(e.target.value)} />
       </label>
+      <TagNameHint name={name} onFix={setName} />
       <label className="field">
         <span>Message (optional: makes an annotated tag)</span>
         <textarea className="input" rows={3} value={message} onChange={(e) => setMessage(e.target.value)} />

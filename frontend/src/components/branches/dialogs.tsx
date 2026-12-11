@@ -6,6 +6,7 @@ import { Dialog, openDialog } from "../../ui/Dialog";
 import { notify, notifyError } from "../../ui/toast";
 import { checkout } from "./checkout";
 import { reportIntegrate } from "./common";
+import { TagNameHint } from "../../ui/TagNameHint";
 import "./branches.css";
 
 /** <datalist> of branch and tag names for revision inputs. */
@@ -297,6 +298,7 @@ function NewTagDialog({ root, initialCommit, close }: { root: string; initialCom
         <input className="input" value={name} autoFocus spellCheck={false} onChange={(e) => setName(e.target.value)} />
       </label>
       {error && <p className="error-text small">{error}</p>}
+      {!error && <TagNameHint name={name} onFix={setName} />}
       {exists && !error && (
         <label className="field-row bp-warn small">
           <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} />

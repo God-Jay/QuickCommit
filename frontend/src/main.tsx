@@ -7,6 +7,7 @@ import { TrayDetails } from "./views/TrayDetails";
 import { TrayPanel } from "./views/TrayPanel";
 import { isMac, usePrefersDark } from "./util";
 import { UiHost } from "./ui/UiHost";
+import { installPlainInputs } from "./ui/plainInput";
 import "./style.css";
 
 // One bundle, several windows: the window's URL says which view it shows.
@@ -16,6 +17,7 @@ const root = params.get("root") ?? "";
 document.documentElement.dataset.view = view ?? "main";
 // The main window draws its own title bar on macOS (MainApp): dialogs keep clear of it.
 document.documentElement.classList.toggle("mac", isMac);
+installPlainInputs();
 
 function Root() {
   const dark = usePrefersDark();
