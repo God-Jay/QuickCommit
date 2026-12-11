@@ -17,6 +17,7 @@ import { refreshChanges, registerWorkspace, rollbackPaths, rollbackSelection, sh
 import { changelistDialog, moveDialog, showDiffDialog, showPatchDialog } from "./changes/dialogs";
 import { toFileSelection, type Inclusion, type PartialSel } from "./changes/selection";
 import { ShelfView } from "./changes/ShelfView";
+import { openInTerminal, terminalLabel } from "./files/dialogs";
 import { changedSince, formatSince, showTimeFilterMenu, useSince } from "./changes/timeFilter";
 import "./changes/changes.css";
 
@@ -584,9 +585,11 @@ export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted
         onClick: () => shelvePaths(root, paths, { name: isList ? node.name : undefined, changelist: lists?.lists?.find((l) => l.id === fromList)?.name }),
       },
       { label: "Create Patch…", disabled: paths.length === 0, onClick: () => createPatchFrom(paths) },
-      !!change && { separator: true },
+      (!!change || (node.kind === "dir" && mode === "tool")) && { separator: true },
       !!change && { label: "Show History", onClick: () => runAction("history.file", root, change.path) },
       !!change && change.status !== Status.StatusDeleted && { label: "Jump to Source", shortcut: "F4", onClick: () => runAction("file.open", root, change.path) },
+      // Only in the main window, which has the Terminal. A deleted file opens the nearest folder above it still on disk.
+      mode === "tool" && (!!change || node.kind === "dir") && { label: terminalLabel, onClick: () => openInTerminal(root, change ? change.path : dirPath(node)) },
       !!lists && { separator: true },
       isList && { label: "Set Active Changelist", disabled: !!node.active, onClick: () => setActiveList(node.listId!) },
       !!lists && { label: "New Changelist…", onClick: newChangelist },

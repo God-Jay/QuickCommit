@@ -69,6 +69,16 @@ export const RepoChanged = "repo:changed";
 export const SettingsChanged = "settings:changed";
 
 /**
+ * Name of the custom event "terminal:exit".
+ */
+export const TerminalExit = "terminal:exit";
+
+/**
+ * Name of the custom event "terminal:output".
+ */
+export const TerminalOutput = "terminal:output";
+
+/**
  * Name of the custom event "tray:details".
  */
 export const TrayDetails = "tray:details";

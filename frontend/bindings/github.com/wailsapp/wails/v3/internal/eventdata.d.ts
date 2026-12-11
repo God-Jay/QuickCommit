@@ -30,6 +30,8 @@ declare module "@wailsio/runtime" {
             "projects:changed": string;
             "repo:changed": main$0.RepoEvent;
             "settings:changed": settings$0.Settings;
+            "terminal:exit": main$0.TerminalExit;
+            "terminal:output": main$0.TerminalOutput;
             "tray:details": main$0.TrayDetailsRequest;
         }
     }

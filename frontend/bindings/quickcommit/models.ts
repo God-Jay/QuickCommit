@@ -283,6 +283,26 @@ export interface TabState {
 }
 
 /**
+ * TerminalExit says a session's shell ended.
+ */
+export interface TerminalExit {
+    "id": string;
+    "code": number;
+}
+
+/**
+ * TerminalOutput is a batch of what a terminal session printed.
+ */
+export interface TerminalOutput {
+    "id": string;
+
+    /**
+     * base64: a batch can end inside a UTF-8 sequence
+     */
+    "data": string;
+}
+
+/**
  * TrayDetailsRequest is the project the details window should show.
  */
 export interface TrayDetailsRequest {

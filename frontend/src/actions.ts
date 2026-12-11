@@ -59,6 +59,9 @@
  *   settings.open     ()                              conflicts & tools
  *   stash.list        (root)                          conflicts & tools    — show the Stash tool window
  *   worktrees.open    (root)                          conflicts & tools    — Worktrees dialog
+ *
+ *   terminal.open     (root, path?)                   terminal             — new Terminal tab in path's folder (main window only)
+ *   terminal.show     (root)                          terminal             — show the Terminal, starting a shell if there is none
  */
 import { notify } from "./ui/toast";
 

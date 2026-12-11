@@ -24,5 +24,6 @@ func featureServices(core *Core) []application.Service {
 		// --- Conflicts, stash, patches, command log, worktrees, settings (M3.3, M5) ---
 		application.NewService(&ConflictService{core: core}),
 		application.NewService(&ToolsService{core: core}),
+		application.NewService(NewTerminalService(core)),
 	}
 }

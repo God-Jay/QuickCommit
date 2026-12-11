@@ -38,6 +38,13 @@ export function reveal(root: string, path: string) {
   FilesService.Reveal(root, path).catch((err) => notifyError(revealLabel, err));
 }
 
+export const terminalLabel = "Open in Terminal";
+
+/** A new tab in the Terminal tool window, in path's folder (path itself for a folder; "" is the project root). */
+export function openInTerminal(root: string, path = "") {
+  runAction("terminal.open", root, path);
+}
+
 /** A short label for a revision: 8 characters of a hash, else the name. */
 export function revLabel(rev: string): string {
   if (rev === WORKTREE) return "Local";

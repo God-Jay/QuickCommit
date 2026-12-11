@@ -7,7 +7,7 @@ import { hotkeyLabel } from "../../hotkeys";
 import { showContextMenu } from "../../ui/ContextMenu";
 import { errorMessage, usePersistentState } from "../../util";
 import { showHistory } from "../history/store";
-import { copyText, joinPath, reveal, revealLabel, revLabel } from "./dialogs";
+import { copyText, joinPath, openInTerminal, reveal, revealLabel, revLabel, terminalLabel } from "./dialogs";
 import { FileTree, inHiddenDotDir } from "./FileTree";
 import { FileViewer } from "./FileViewer";
 import { DotFolderIcon, LocateIcon, SearchIcon } from "./icons";
@@ -286,6 +286,7 @@ function EditorTabs({ root, tabs, active }: { root: string; tabs: ViewerTab[]; a
       { label: "Copy Path", onClick: () => copyText(joinPath(root, t.path), "Path copied") },
       { label: "Copy Relative Path", onClick: () => copyText(t.path, "Path copied") },
       !t.rev && { label: revealLabel, onClick: () => reveal(root, t.path) },
+      !t.rev && { label: terminalLabel, onClick: () => openInTerminal(root, t.path) },
     ]);
   return (
     <div

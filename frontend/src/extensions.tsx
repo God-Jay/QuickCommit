@@ -14,7 +14,7 @@ import type { ReactNode } from "react";
 import type { ProjectSummary } from "../bindings/quickcommit";
 import { CommitWorkspace } from "./components/CommitWorkspace";
 import { LogView } from "./components/LogView";
-import { CommitIcon, LogIcon, ProjectIcon } from "./icons";
+import { CommitIcon, LogIcon, ProjectIcon, TerminalIcon } from "./icons";
 import { OperationBanner } from "./components/conflicts";
 import { ConsoleIcon, ConsoleWindow, MoreMenu, StashIcon, StashWindow } from "./components/tools";
 // History, annotate, project files (M3.1, M3.2, M4)
@@ -23,6 +23,7 @@ import { FilesBarItem } from "./components/files/FilesBarItem";
 import { HistoryIcon } from "./components/files/icons";
 import { HistoryTool } from "./components/history/HistoryTool";
 import { RemoteBarItems } from "./components/remote"; // branches, remotes, fetch/pull/push (registers their actions)
+import { TERMINAL_HOTKEY, TERMINAL_TOOL_ID, TerminalWindow } from "./components/terminal";
 
 export interface ProjectContext {
   root: string;
@@ -126,6 +127,15 @@ export const toolWindows: ToolWindowDef[] = [
     icon: <ConsoleIcon />,
     side: "bottom",
     render: (c) => <ConsoleWindow root={c.root} />,
+  },
+  // --- Terminal ---
+  {
+    id: TERMINAL_TOOL_ID,
+    title: "Terminal",
+    icon: <TerminalIcon size={16} />,
+    side: "bottom",
+    hotkey: TERMINAL_HOTKEY,
+    render: (c) => <TerminalWindow root={c.root} active={c.active && c.visible} dark={c.dark} />,
   },
 ];
 

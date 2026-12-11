@@ -5,7 +5,8 @@ import { BranchStatus } from "../components/BranchStatus";
 import { registerAction, runAction } from "../actions";
 import { projectBanners, projectBarItems, toolWindows, type ProjectContext, type ToolWindowDef } from "../extensions";
 import { hotkeyLabel, useHotkey } from "../hotkeys";
-import { ChevronDown } from "../icons";
+import { ChevronDown, TerminalIcon } from "../icons";
+import { TERMINAL_HOTKEY } from "../components/terminal";
 import { OpsStrip } from "../ui/OpsStrip";
 import { notifyError } from "../ui/toast";
 import { shortPath, STATE_LABEL } from "../format";
@@ -103,6 +104,9 @@ export function ProjectView({ project, active, dark, barSlot }: Props) {
         onClick={() => FilesService.OpenFolder(root).catch((err) => notifyError("Could not open the folder", err))}
       >
         {shortPath(root)}
+      </button>
+      <button className="icon-btn" title={`Terminal (${hotkeyLabel(TERMINAL_HOTKEY)})\nA shell in ${root}`} aria-label="Terminal" onClick={() => runAction("terminal.show", root)}>
+        <TerminalIcon />
       </button>
       {projectBarItems.map((item) => (
         <span key={item.id} className="bar-item">

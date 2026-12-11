@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { Chevron } from "../../icons";
 import { FileIcon, FolderIcon } from "../FileTypeIcon";
 import { showContextMenu, type MenuItem } from "../../ui/ContextMenu";
-import { compareWithBranch, compareWithClipboard, compareWithRevision, copyText, joinPath, reveal, revealLabel, openCompareBranches } from "./dialogs";
+import { compareWithBranch, compareWithClipboard, compareWithRevision, copyText, joinPath, openInTerminal, reveal, revealLabel, terminalLabel, openCompareBranches } from "./dialogs";
 import { allDirs, COLLAPSE_ALL_KEY, EXPAND_ALL_KEY, filesStore, loadFileList, openViewerTab, type FileList } from "./store";
 import { hotkeyLabel, matchHotkey } from "../../hotkeys";
 import { ChangesService } from "../../../bindings/quickcommit";
@@ -287,6 +287,7 @@ export function FileTree({ root, rootName, list, selected, expanded, revealNonce
       { label: "Copy Path", onClick: () => copyText(joinPath(root, row.path), "Path copied") },
       row.kind !== "root" && { label: "Copy Relative Path", onClick: () => copyText(row.path, "Path copied") },
       { label: revealLabel, onClick: () => reveal(root, row.path) },
+      { label: terminalLabel, onClick: () => openInTerminal(root, row.path) },
     ];
     // Sections can be empty (a submodule has no git commands): no stray separators.
     const shown: MenuItem[] = [];

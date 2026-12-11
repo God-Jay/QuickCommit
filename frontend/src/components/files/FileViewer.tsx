@@ -16,11 +16,13 @@ import {
   compareWithRevision,
   copyText,
   joinPath,
+  openInTerminal,
   openRevisionDiffDialog,
   reveal,
   revealLabel,
   revLabel,
   showCommit,
+  terminalLabel,
 } from "./dialogs";
 import { openViewerTab, setAnnotate, viewerSelection, type ViewerTab } from "./store";
 
@@ -300,6 +302,7 @@ export function FileViewer({ root, tab, dark, active, reveal: revealReq }: Props
         { label: "Copy Path", onClick: () => copyText(joinPath(root, tab.path), "Path copied") },
         { label: "Copy Relative Path", onClick: () => copyText(tab.path, "Path copied") },
         isWorktree && { label: revealLabel, onClick: () => reveal(root, tab.path) },
+        isWorktree && { label: terminalLabel, onClick: () => openInTerminal(root, tab.path) },
       ];
       showContextMenu(ev.event.browserEvent, items);
     });

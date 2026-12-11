@@ -12,6 +12,7 @@ import * as OpService from "./opservice.js";
 import * as ProjectService from "./projectservice.js";
 import * as RemoteService from "./remoteservice.js";
 import * as SettingsService from "./settingsservice.js";
+import * as TerminalService from "./terminalservice.js";
 import * as ToolsService from "./toolsservice.js";
 import * as WindowService from "./windowservice.js";
 export {
@@ -26,6 +27,7 @@ export {
     ProjectService,
     RemoteService,
     SettingsService,
+    TerminalService,
     ToolsService,
     WindowService
 };
@@ -48,5 +50,7 @@ export type {
     ProjectSummary,
     RepoEvent,
     TabState,
+    TerminalExit,
+    TerminalOutput,
     TrayDetailsRequest
 } from "./models.js";
