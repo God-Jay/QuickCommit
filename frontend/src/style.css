@@ -181,6 +181,7 @@ textarea:focus {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  overflow: hidden;
   background: var(--panel);
 }
 
@@ -319,9 +320,10 @@ textarea:focus {
 
 /* ---- message ---- */
 
+/* Gives up height (the message box shrinks) when the window or the Git panel leaves little room. */
 .message-area {
-  flex: none;
-  height: 190px;
+  flex: 0 1 190px;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   border-top: 1px solid var(--border);
@@ -347,6 +349,7 @@ textarea:focus {
 
 .message {
   flex: 1;
+  min-height: 34px;
   resize: none;
   font: 13px/1.5 var(--mono);
   color: var(--text);
@@ -607,7 +610,12 @@ button.link:hover:not(:disabled) {
 }
 
 .mode-tool .message-area {
-  height: 220px;
+  flex-basis: 220px;
+}
+
+/* Under a tall Git panel the tree keeps two rows, so the Commit button stays in view. */
+.mode-tool .tree-wrap {
+  min-height: 44px;
 }
 
 /* ---- main window: tabs ---- */
@@ -1058,11 +1066,13 @@ button.project-path:hover:not(:disabled) { background: var(--hover); color: var(
   flex-direction: column;
 }
 
+/* Each tool window area clips what doesn't fit: nothing may paint over the other area. */
 .upper {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 .upper > .empty { margin: auto; color: var(--muted); }
@@ -1088,6 +1098,7 @@ button.project-path:hover:not(:disabled) { background: var(--hover); color: var(
   min-height: 0;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
   background: var(--panel);
 }
 
