@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { BranchRef, LogFilter } from "../../../bindings/quickcommit/internal/git/models";
 import { emptyFilter, isDefaultFilter, shortRef } from "./model";
-import { PopoverButton } from "./Popover";
+import { OverflowButton, PopoverButton } from "./Popover";
 
 interface Props {
   filter: LogFilter;
@@ -29,9 +29,57 @@ export function FilterBar({ filter, onChange, branches, userEmail }: Props) {
   const dateLabel = filter.since || filter.until ? dateRangeLabel(filter.since, filter.until) : "All";
   const pathLabel = filter.paths?.length ? filter.paths.join(", ") : "All";
 
+  const items: { key: string; node: ReactNode }[] = [
+    {
+      key: "branch",
+      node: (
+        <PopoverButton label={<span className="lg-filter-label">Branch: {branchLabel}</span>} active={!!filter.branches?.length} onClear={() => set({ branches: [] })} title="Filter by branch">
+          {(close) => <BranchChooser value={filter.branches ?? []} branches={branches} onChange={(b) => set({ branches: b })} close={close} />}
+        </PopoverButton>
+      ),
+    },
+    {
+      key: "user",
+      node: (
+        <PopoverButton label={<span className="lg-filter-label">User: {filter.author || "All"}</span>} active={!!filter.author} onClear={() => set({ author: "" })} title="Filter by author">
+          {(close) => <UserChooser value={filter.author} userEmail={userEmail} onChange={(a) => set({ author: a })} close={close} />}
+        </PopoverButton>
+      ),
+    },
+    {
+      key: "date",
+      node: (
+        <PopoverButton label={<span className="lg-filter-label">Date: {dateLabel}</span>} active={!!(filter.since || filter.until)} onClear={() => set({ since: 0, until: 0 })} title="Filter by date">
+          {(close) => <DateChooser since={filter.since} until={filter.until} onChange={(since, until) => set({ since, until })} close={close} />}
+        </PopoverButton>
+      ),
+    },
+    {
+      key: "paths",
+      node: (
+        <PopoverButton label={<span className="lg-filter-label">Paths: {pathLabel}</span>} active={!!filter.paths?.length} onClear={() => set({ paths: [] })} title="Filter by paths">
+          {(close) => <PathChooser value={filter.paths ?? []} onChange={(p) => set({ paths: p })} close={close} />}
+        </PopoverButton>
+      ),
+    },
+  ];
+  if (!isDefaultFilter(filter)) {
+    items.push({
+      key: "reset",
+      node: (
+        <button className="link lg-reset" onClick={() => onChange({ ...emptyFilter(), regex: filter.regex, caseSensitive: filter.caseSensitive })}>
+          Reset filters
+        </button>
+      ),
+    });
+  }
+  const { row, search, fit, itemRef } = useOverflow(items.map((i) => i.key));
+  const shown = items.slice(0, fit);
+  const hidden = items.slice(fit);
+
   return (
-    <div className="lg-filters">
-      <div className="lg-search">
+    <div className={`lg-filters ${shown.length === 0 ? "squeezed" : ""}`} ref={row}>
+      <div className="lg-search" ref={search}>
         <input
           className="input"
           placeholder="Text or hash"
@@ -66,29 +114,76 @@ export function FilterBar({ filter, onChange, branches, userEmail }: Props) {
         </button>
       </div>
 
-      <PopoverButton label={<span className="lg-filter-label">Branch: {branchLabel}</span>} active={!!filter.branches?.length} onClear={() => set({ branches: [] })} title="Filter by branch">
-        {(close) => <BranchChooser value={filter.branches ?? []} branches={branches} onChange={(b) => set({ branches: b })} close={close} />}
-      </PopoverButton>
-
-      <PopoverButton label={<span className="lg-filter-label">User: {filter.author || "All"}</span>} active={!!filter.author} onClear={() => set({ author: "" })} title="Filter by author">
-        {(close) => <UserChooser value={filter.author} userEmail={userEmail} onChange={(a) => set({ author: a })} close={close} />}
-      </PopoverButton>
-
-      <PopoverButton label={<span className="lg-filter-label">Date: {dateLabel}</span>} active={!!(filter.since || filter.until)} onClear={() => set({ since: 0, until: 0 })} title="Filter by date">
-        {(close) => <DateChooser since={filter.since} until={filter.until} onChange={(since, until) => set({ since, until })} close={close} />}
-      </PopoverButton>
-
-      <PopoverButton label={<span className="lg-filter-label">Paths: {pathLabel}</span>} active={!!filter.paths?.length} onClear={() => set({ paths: [] })} title="Filter by paths">
-        {(close) => <PathChooser value={filter.paths ?? []} onChange={(p) => set({ paths: p })} close={close} />}
-      </PopoverButton>
-
-      {!isDefaultFilter(filter) && (
-        <button className="link lg-reset" onClick={() => onChange({ ...emptyFilter(), regex: filter.regex, caseSensitive: filter.caseSensitive })}>
-          Reset filters
-        </button>
+      {shown.map((i) => (
+        <span key={i.key} className="lg-filter-item" ref={itemRef(i.key)}>
+          {i.node}
+        </span>
+      ))}
+      {hidden.length > 0 && (
+        <OverflowButton title={`More filters (${hidden.length})`}>
+          {hidden.map((i) => (
+            <span key={i.key} className="lg-filter-item">
+              {i.node}
+            </span>
+          ))}
+        </OverflowButton>
       )}
     </div>
   );
+}
+
+const GAP = 4; // .lg-filters gap
+const OVERFLOW_W = 24; // .lg-overflow-btn
+
+/**
+ * How many of a row's items fit after its search box; the rest go behind a ›.
+ * Each item's width is measured while it is in the row and remembered for
+ * when it isn't, so the row knows when it fits again.
+ */
+function useOverflow(keys: string[]) {
+  const row = useRef<HTMLDivElement>(null);
+  const search = useRef<HTMLDivElement>(null);
+  const els = useRef(new Map<string, HTMLElement>());
+  const widths = useRef(new Map<string, number>());
+  const [fit, setFit] = useState(keys.length);
+  const keysRef = useRef(keys);
+  keysRef.current = keys;
+
+  const measure = useCallback(() => {
+    const r = row.current;
+    if (!r) return;
+    for (const [k, el] of els.current) widths.current.set(k, el.offsetWidth);
+    const ks = keysRef.current;
+    const avail = r.clientWidth - (search.current?.offsetWidth ?? 0);
+    // Items without a width yet (never shown) count as fitting, so they get shown and measured.
+    const w = ks.map((k) => (widths.current.get(k) ?? 0) + GAP);
+    let n = ks.length;
+    if (w.reduce((a, b) => a + b, 0) > avail) {
+      let used = OVERFLOW_W + GAP;
+      n = 0;
+      while (n < ks.length && used + w[n] <= avail) used += w[n++];
+    }
+    setFit((f) => (f === n ? f : n));
+  }, []);
+
+  // After every render (labels change widths) and whenever the row is resized.
+  useLayoutEffect(measure);
+  useEffect(() => {
+    const r = row.current;
+    if (!r) return;
+    const ro = new ResizeObserver(() => measure());
+    ro.observe(r);
+    return () => ro.disconnect();
+  }, [measure]);
+
+  const itemRef = useCallback(
+    (key: string) => (el: HTMLElement | null) => {
+      if (el) els.current.set(key, el);
+      else els.current.delete(key);
+    },
+    [],
+  );
+  return { row, search, fit: Math.min(fit, keys.length), itemRef };
 }
 
 function BranchChooser({ value, branches, onChange, close }: { value: string[]; branches: BranchRef[]; onChange: (v: string[]) => void; close: () => void }) {

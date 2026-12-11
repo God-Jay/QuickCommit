@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LogService } from "../../../bindings/quickcommit";
 import { Status, type CommitDetail, type CommitFileChange, type LogRow } from "../../../bindings/quickcommit/internal/git/models";
 import { hasAction, runAction } from "../../actions";
@@ -6,7 +6,8 @@ import { formatDate } from "../../format";
 import { hotkeyLabel } from "../../hotkeys";
 import { CollapseAll, ExpandAll } from "../../icons";
 import { showContextMenu } from "../../ui/ContextMenu";
-import { errorMessage } from "../../util";
+import { notify, notifyError } from "../../ui/toast";
+import { errorMessage, usePersistentState } from "../../util";
 import { openChanges, prepareChangesWindow } from "./ChangesWindow";
 import { COLLAPSE_ALL_KEY, EXPAND_ALL_KEY, FileTree, folderIds } from "./FileTree";
 import { DetailRefLabels } from "./LogTable";
@@ -133,62 +134,64 @@ function CommitDetails({ root, hash, dark, onShowCommit }: { root: string; hash:
         {d.files?.length ?? 0} file{d.files?.length === 1 ? "" : "s"} changed
         {(d.parents?.length ?? 0) > 1 && <span className="muted"> · compared with the first parent</span>}
       </Header>
-      <div className="lg-details-files">
-        <FileTree files={d.files ?? []} collapsed={tree.collapsed} onCollapsedChange={tree.setCollapsed} selected={selected} onSelect={(f) => setSelected(f.path)} onOpen={open} onContextMenu={(f, e) => fileMenu(root, f, () => open(f), e)} />
-      </div>
-      <div className="lg-details-info selectable">
-        <pre className="lg-message">{d.message}</pre>
-        <div className="lg-meta">
-          <div>
-            <button className="link lg-hash-link" title="Copy the full hash" onClick={() => copyText(d.hash, "Hash copied")}>
-              {d.hash}
-            </button>
-          </div>
-          <div>
-            <strong>{d.author}</strong> <span className="muted">&lt;{d.authorEmail}&gt;</span> <span className="muted">on {formatDate(d.authorTime)}</span>
-          </div>
-          {(!sameCommitter || d.commitTime !== d.authorTime) && (
-            <div className="muted">
-              committed by {d.committer} &lt;{d.committerEmail}&gt; on {formatDate(d.commitTime)}
-            </div>
-          )}
-          {(d.parents?.length ?? 0) > 0 && (
-            <div className="muted">
-              {d.parents!.length > 1 ? "Parents " : "Parent "}
-              {d.parents!.map((p) => (
-                <button key={p} className="link lg-hash-link" onClick={() => onShowCommit(p)}>
-                  {shortHash(p)}
+      <FilesInfoSplit
+        files={<FileTree files={d.files ?? []} collapsed={tree.collapsed} onCollapsedChange={tree.setCollapsed} selected={selected} onSelect={(f) => setSelected(f.path)} onOpen={open} onContextMenu={(f, e) => fileMenu(root, f, () => open(f), e)} />}
+        info={
+          <>
+            <pre className="lg-message">{d.message}</pre>
+            <div className="lg-meta">
+              <div>
+                <button className="link lg-hash-link" title="Copy the full hash" onClick={() => copyText(d.hash, "Hash copied")}>
+                  {d.hash}
                 </button>
-              ))}
-            </div>
-          )}
-          {(d.refs?.length ?? 0) > 0 && (
-            <div className="lg-meta-refs">
-              <DetailRefLabels refs={d.refs!} />
-            </div>
-          )}
-          <div className="lg-contained">
-            {containedErr ? (
-              <span className="error-text">{containedErr}</span>
-            ) : !contained ? (
-              <span className="muted">Looking for branches containing this commit…</span>
-            ) : (
-              <>
-                <span className="muted">In {contained.branches.length} branch{contained.branches.length === 1 ? "" : "es"}: </span>
-                {contained.branches.slice(0, 40).join(", ") || "none"}
-                {contained.branches.length > 40 && <span className="muted"> and {contained.branches.length - 40} more</span>}
-                {contained.tags.length > 0 && (
-                  <div>
-                    <span className="muted">Tags: </span>
-                    {contained.tags.slice(0, 20).join(", ")}
-                    {contained.tags.length > 20 && <span className="muted"> and {contained.tags.length - 20} more</span>}
-                  </div>
+              </div>
+              <div>
+                <strong>{d.author}</strong> <span className="muted">&lt;{d.authorEmail}&gt;</span> <span className="muted">on {formatDate(d.authorTime)}</span>
+              </div>
+              {(!sameCommitter || d.commitTime !== d.authorTime) && (
+                <div className="muted">
+                  committed by {d.committer} &lt;{d.committerEmail}&gt; on {formatDate(d.commitTime)}
+                </div>
+              )}
+              {(d.parents?.length ?? 0) > 0 && (
+                <div className="muted">
+                  {d.parents!.length > 1 ? "Parents " : "Parent "}
+                  {d.parents!.map((p) => (
+                    <button key={p} className="link lg-hash-link" onClick={() => onShowCommit(p)}>
+                      {shortHash(p)}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {(d.refs?.length ?? 0) > 0 && (
+                <div className="lg-meta-refs">
+                  <DetailRefLabels refs={d.refs!} />
+                </div>
+              )}
+              <div className="lg-contained">
+                {containedErr ? (
+                  <span className="error-text">{containedErr}</span>
+                ) : !contained ? (
+                  <span className="muted">Looking for branches containing this commit…</span>
+                ) : (
+                  <>
+                    <span className="muted">In {contained.branches.length} branch{contained.branches.length === 1 ? "" : "es"}: </span>
+                    {contained.branches.slice(0, 40).join(", ") || "none"}
+                    {contained.branches.length > 40 && <span className="muted"> and {contained.branches.length - 40} more</span>}
+                    {contained.tags.length > 0 && (
+                      <div>
+                        <span className="muted">Tags: </span>
+                        {contained.tags.slice(0, 20).join(", ")}
+                        {contained.tags.length > 20 && <span className="muted"> and {contained.tags.length - 20} more</span>}
+                      </div>
+                    )}
+                  </>
                 )}
-              </>
-            )}
-          </div>
-        </div>
-      </div>
+              </div>
+            </div>
+          </>
+        }
+      />
     </div>
   );
 }
@@ -219,25 +222,84 @@ function Comparison({ root, newer, older, dark }: { root: string; newer: LogRow;
         {title}
         {files && <span className="muted"> · {files.length} files</span>}
       </Header>
-      <div className="lg-details-files">
-        {error ? (
-          <div className="lg-empty error-text">{error}</div>
-        ) : files ? (
-          <FileTree files={files} collapsed={tree.collapsed} onCollapsedChange={tree.setCollapsed} selected={selected} onSelect={(f) => setSelected(f.path)} onOpen={open} onContextMenu={(f, e) => fileMenu(root, f, () => open(f), e)} />
-        ) : (
-          <div className="lg-empty muted">Loading…</div>
-        )}
+      <FilesInfoSplit
+        files={
+          error ? (
+            <div className="lg-empty error-text">{error}</div>
+          ) : files ? (
+            <FileTree files={files} collapsed={tree.collapsed} onCollapsedChange={tree.setCollapsed} selected={selected} onSelect={(f) => setSelected(f.path)} onOpen={open} onContextMenu={(f, e) => fileMenu(root, f, () => open(f), e)} />
+          ) : (
+            <div className="lg-empty muted">Loading…</div>
+          )
+        }
+        info={
+          <div className="lg-meta">
+            <div>
+              <span className="lg-hash-text">{shortHash(older.commit.hash)}</span> {older.commit.subject}
+            </div>
+            <div className="muted">→</div>
+            <div>
+              <span className="lg-hash-text">{shortHash(newer.commit.hash)}</span> {newer.commit.subject}
+            </div>
+          </div>
+        }
+      />
+    </div>
+  );
+}
+
+/** Opens a commit's changes (against its first parent), as double-clicking one of its files does. */
+export async function openCommitChanges(root: string, hash: string) {
+  try {
+    const d = await LogService.Details(root, hash);
+    if (!d) return;
+    if (!d.files?.length) {
+      notify({ kind: "info", title: "No changes", message: `${shortHash(d.hash)} changes no files compared with its first parent.` });
+      return;
+    }
+    openChanges({ root, title: `${shortHash(d.hash)} ${firstLineOf(d.message)}`, files: d.files, from: d.parents?.[0] ?? "", to: d.hash });
+  } catch (err) {
+    notifyError("Could not show the changes", err);
+  }
+}
+
+const SPLIT_KEY = "qc.log.detailsFilesShare";
+
+/**
+ * The files above the commit details, with a splitter between them to drag
+ * up and down. The files' share of the height is remembered.
+ */
+function FilesInfoSplit({ files, info }: { files: React.ReactNode; info: React.ReactNode }) {
+  const [share, setShare] = usePersistentState(SPLIT_KEY, 0.5);
+  const box = useRef<HTMLDivElement>(null);
+  const startResize = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const el = box.current;
+    if (!el) return;
+    const move = (ev: MouseEvent) => {
+      const r = el.getBoundingClientRect();
+      if (r.height <= 0) return;
+      // Each side keeps at least 60px (log.css min-height), and 10% of the pane.
+      const min = Math.max(0.1, 60 / r.height);
+      setShare(Math.max(min, Math.min(1 - min, (ev.clientY - r.top) / r.height)));
+    };
+    const up = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      document.body.classList.remove("resizing-v");
+    };
+    document.body.classList.add("resizing-v");
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  };
+  return (
+    <div className="lg-details-split" ref={box}>
+      <div className="lg-details-files" style={{ flexGrow: share }}>
+        {files}
       </div>
-      <div className="lg-details-info selectable">
-        <div className="lg-meta">
-          <div>
-            <span className="lg-hash-text">{shortHash(older.commit.hash)}</span> {older.commit.subject}
-          </div>
-          <div className="muted">→</div>
-          <div>
-            <span className="lg-hash-text">{shortHash(newer.commit.hash)}</span> {newer.commit.subject}
-          </div>
-        </div>
+      <div className="splitter-h" onMouseDown={startResize} onDoubleClick={() => setShare(0.5)} />
+      <div className="lg-details-info selectable" style={{ flexGrow: 1 - share }}>
+        {info}
       </div>
     </div>
   );

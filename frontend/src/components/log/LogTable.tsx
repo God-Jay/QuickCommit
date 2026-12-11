@@ -225,7 +225,8 @@ export const LogTable = forwardRef<LogTableHandle, Props>(function LogTable(
                   e.preventDefault();
                   if (row) onRowContextMenu(i, row, e);
                 }}
-                onDoubleClick={() => row && onRowDoubleClick(i, row)}
+                // Not on a clickable part of the graph: two clicks there are two graph actions.
+                onDoubleClick={() => row && !hover?.clickable && onRowDoubleClick(i, row)}
               >
                 {row && c ? (
                   <>

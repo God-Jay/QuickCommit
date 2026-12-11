@@ -9,7 +9,7 @@ import { showContextMenu, type MenuItem } from "../../ui/ContextMenu";
 import { notify, notifyError } from "../../ui/toast";
 import { usePersistentState } from "../../util";
 import { BranchPanel } from "./BranchPanel";
-import { DetailsPane, type SelectedRow } from "./DetailsPane";
+import { DetailsPane, openCommitChanges, type SelectedRow } from "./DetailsPane";
 import { FilterBar } from "./FilterBar";
 import { LogTable, type LogTableHandle } from "./LogTable";
 import { copyText, emptyFilter, isDefaultFilter } from "./model";
@@ -292,11 +292,6 @@ export function LogTab({ root, filter, onFilterChange, onOpenTab, visible, activ
               <BranchesIcon />
             </button>
             <FilterBar filter={filter} onChange={onFilterChange} branches={branches} userEmail={data.query?.userEmail ?? ""} />
-            <span className="spacer" />
-            <span className="muted lg-count">
-              {data.loading && !data.query ? "Loading…" : `${total.toLocaleString()} commit${total === 1 ? "" : "s"}`}
-              {data.query?.filtered ? " · filtered" : ""}
-            </span>
             <button className="icon-btn" title="Refresh (⌘R)" onClick={() => data.refresh()}>
               <Refresh />
             </button>
@@ -316,7 +311,7 @@ export function LogTab({ root, filter, onFilterChange, onOpenTab, visible, activ
               focusIndex={focus}
               onRowMouseDown={onRowMouseDown}
               onRowContextMenu={openMenu}
-              onRowDoubleClick={() => setShowDetails(true)}
+              onRowDoubleClick={(_, row) => openCommitChanges(root, row.commit.hash)}
               onKeyDown={onKeyDown}
               onJump={(i) => {
                 data.ensure(i, i);

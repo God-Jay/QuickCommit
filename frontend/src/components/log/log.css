@@ -66,8 +66,8 @@
   gap: 6px;
   overflow: hidden;
 }
-
-.lg-count { font-size: 12px; white-space: nowrap; }
+/* The toolbar's own buttons never give way: the filters between them do (FilterBar's ›). */
+.lg-toolbar > .icon-btn { flex: none; }
 
 .lg-body {
   flex: 1;
@@ -100,7 +100,9 @@
 
 /* filters */
 
+/* Takes the toolbar's free width; filters that don't fit go behind a › (FilterBar useOverflow). */
 .lg-filters {
+  flex: 1 1 0;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -108,7 +110,24 @@
   overflow: hidden;
 }
 
+.lg-filters.squeezed .lg-search { flex: 0 1 auto; }
+.lg-filter-item { flex: none; display: inline-flex; align-items: center; min-width: 0; }
+.lg-overflow-btn { flex: none; width: 24px; }
+
+/* The filters that didn't fit, in a row under the ›. */
+.lg-popover.lg-overflow-panel {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: calc(100vw - 16px);
+  padding: 4px;
+}
+
+/* Gives way last: only once every filter is behind the › (.squeezed). */
 .lg-search {
+  flex: none;
+  min-width: 64px;
   display: flex;
   align-items: center;
   border: 1px solid var(--border);
@@ -117,8 +136,10 @@
 }
 
 .lg-search .input {
+  flex: 1 1 auto;
+  min-width: 0;
   height: 24px;
-  width: 180px;
+  width: 140px;
   border: none;
   background: transparent;
 }
@@ -380,16 +401,24 @@
   flex-direction: column;
 }
 
+/* Files above, details below, split by a .splitter-h; each side's share is its flex-grow (DetailsPane). */
+.lg-details-split {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .lg-details-files {
-  flex: 1 1 50%;
+  flex: 1 1 0;
   min-height: 60px;
   display: flex;
   flex-direction: column;
-  border-bottom: 1px solid var(--border);
+  overflow: hidden;
 }
 
 .lg-details-info {
-  flex: 1 1 50%;
+  flex: 1 1 0;
   min-height: 60px;
   overflow: auto;
   padding: 8px 10px;
