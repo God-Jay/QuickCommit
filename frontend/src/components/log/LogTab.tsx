@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GitService, LogService } from "../../../bindings/quickcommit";
 import type { BranchRef, LogFilter, LogRow } from "../../../bindings/quickcommit/internal/git/models";
+import { hasAction, runAction } from "../../actions";
 import { useRepoChanged } from "../../api";
 import { useHotkey } from "../../hotkeys";
 import { Refresh } from "../../icons";
-import { showContextMenu } from "../../ui/ContextMenu";
+import { showContextMenu, type MenuItem } from "../../ui/ContextMenu";
 import { notify, notifyError } from "../../ui/toast";
 import { usePersistentState } from "../../util";
 import { BranchPanel } from "./BranchPanel";
@@ -12,7 +13,7 @@ import { DetailsPane, type SelectedRow } from "./DetailsPane";
 import { FilterBar } from "./FilterBar";
 import { LogTable, type LogTableHandle } from "./LogTable";
 import { copyText, emptyFilter, isDefaultFilter } from "./model";
-import { commitMenu } from "./operations";
+import { commitMenu, menuRefs } from "./operations";
 import { useLogData } from "./useLogData";
 
 interface Props {
@@ -179,7 +180,18 @@ export function LogTab({ root, filter, onFilterChange, onOpenTab, visible, activ
       rows = [{ row, index: i }];
     }
     if (rows.length === 0) return;
-    showContextMenu(e, commitMenu({ root, rows, headHash: data.query?.headHash ?? "", dark }));
+    const ctx = { root, rows, headHash: data.query?.headHash ?? "", dark };
+    const refs = rows.length === 1 ? menuRefs(rows[0]) : [];
+    if (refs.length === 0 || !hasAction("refs.menu")) {
+      showContextMenu(e, commitMenu(ctx));
+      return;
+    }
+    // The branch list is loaded first (a quick git call), then the menu opens where it was asked for.
+    e.preventDefault();
+    const at = { clientX: e.clientX, clientY: e.clientY };
+    Promise.resolve(runAction("refs.menu", root, refs) as Promise<MenuItem[]>)
+      .catch(() => [])
+      .then((refItems) => showContextMenu(at, commitMenu({ ...ctx, refItems })));
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {

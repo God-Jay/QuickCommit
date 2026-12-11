@@ -11,7 +11,8 @@ import { checkout } from "./checkout";
 import { openCompareDialog, openWorktreeDiffDialog } from "./CompareDialog";
 import { openCheckoutRevisionDialog, openMergeDialog, openNewTagDialog, openRebaseDialog } from "./dialogs";
 import { openNewBranchDialog } from "./NewBranchDialog";
-import { deleteLocalBranch, deleteRemoteBranch } from "./branchMenu";
+import { deleteLocalBranch, deleteRemoteBranch, itemMenu, type PopupItem } from "./branchMenu";
+import type { MenuItem } from "../../ui/ContextMenu";
 
 export { checkout, createBranch } from "./checkout";
 export { reportIntegrate, showConflicts } from "./common";
@@ -50,4 +51,30 @@ registerAction("branch.delete", async (root: string, name: string, remote: boole
   } catch (err) {
     notifyError(`Could not delete ${name}`, err);
   }
+});
+
+/**
+ * refs.menu(root, refs) => Promise<MenuItem[]>: a "Branch 'x'" or "Tag 'x'"
+ * submenu for each branch and tag, the same as in the branch popup (for the
+ * Log's commit menu). Refs that no longer exist are left out.
+ */
+registerAction("refs.menu", async (root: string, refs: { name: string; kind: string }[]): Promise<MenuItem[]> => {
+  const list = await loadBranches(root);
+  const none = () => undefined;
+  const out: MenuItem[] = [];
+  for (const r of refs) {
+    let item: PopupItem | null = null;
+    if (r.kind === "branch") {
+      const b = list.local.find((x) => x.name === r.name);
+      if (b) item = { kind: "local", b };
+    } else if (r.kind === "remote") {
+      const b = list.remote.find((x) => x.name === r.name);
+      if (b) item = { kind: "remote", b };
+    } else if (r.kind === "tag") {
+      const t = list.tags.find((x) => x.name === r.name);
+      if (t) item = { kind: "tag", t };
+    }
+    if (item) out.push({ label: `${item.kind === "tag" ? "Tag" : "Branch"} '${r.name}'`, submenu: itemMenu(root, list, item, none, none) });
+  }
+  return out;
 });

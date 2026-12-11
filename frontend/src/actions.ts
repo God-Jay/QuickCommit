@@ -39,6 +39,7 @@
  *   branch.compare    (root, base, other)             branches & remotes
  *   diff.worktree     (root, ref)                     branches & remotes   — Show Diff with Working Tree
  *   branch.delete     (root, name, remote: boolean)   branches & remotes   — delete a local branch, or one on its remote
+ *   refs.menu         (root, refs: {name, kind}[]) => Promise<MenuItem[]>  branches & remotes — "Branch 'x'" / "Tag 'x'" submenus, as in the branch popup
  *   update.run        (root, rebase: boolean)         branches & remotes
  *   remotes.open      (root)                          branches & remotes
  *   clone.open        ()                              branches & remotes

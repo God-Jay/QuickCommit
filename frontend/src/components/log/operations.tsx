@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { GitService, LogService } from "../../../bindings/quickcommit";
-import { ResetMode, State, Status, type HistoryOutcome } from "../../../bindings/quickcommit/internal/git/models";
+import { RefKind, ResetMode, State, Status, type HistoryOutcome } from "../../../bindings/quickcommit/internal/git/models";
 import { hasAction, runAction } from "../../actions";
 import { confirm, prompt } from "../../ui/confirm";
 import type { MenuItem } from "../../ui/ContextMenu";
@@ -19,9 +19,16 @@ export interface OpContext {
   rows: SelectedRow[];
   headHash: string;
   dark: boolean;
+  /** "Branch 'x'" and "Tag 'x'" submenus for the refs of the one selected commit (refs.menu). */
+  refItems?: MenuItem[];
 }
 
 const label = (r: SelectedRow) => `${shortHash(r.row.commit.hash)} ${r.row.commit.subject}`;
+
+/** The branches and tags of a commit that get a submenu (not a detached HEAD). */
+export function menuRefs(r: SelectedRow) {
+  return (r.row.commit.refs ?? []).filter((x) => x.kind !== RefKind.RefHead).map((x) => ({ name: x.name, kind: x.kind }));
+}
 
 /** The commit context menu of the Log. */
 export function commitMenu(ctx: OpContext): MenuItem[] {
@@ -52,6 +59,7 @@ export function commitMenu(ctx: OpContext): MenuItem[] {
     { separator: true },
     { label: "Push All up to Here…", disabled: !one || !allOnHead, onClick: () => one && runAction("push.open", ctx.root, { upTo: one.row.commit.hash }) },
     { separator: true },
+    ...(one ? (ctx.refItems ?? []) : []),
     { label: "New Branch…", disabled: !one, onClick: () => one && newBranch(ctx.root, one.row.commit.hash) },
     { label: "New Tag…", disabled: !one, onClick: () => one && newTag(ctx.root, one.row.commit.hash) },
   ];
