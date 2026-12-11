@@ -17,12 +17,11 @@ func TestSettings(t *testing.T) {
 	s := st.Get()
 	s.UpdateMethod = "rebase"
 	s.AutoFetchMinutes = 15
-	s.Checks.Gofmt = true
 	if err := st.Set(s); err != nil {
 		t.Fatal(err)
 	}
 	st, _ = Open(path)
-	if got := st.Get(); got.UpdateMethod != "rebase" || got.AutoFetchMinutes != 15 || !got.Checks.Gofmt {
+	if got := st.Get(); got.UpdateMethod != "rebase" || got.AutoFetchMinutes != 15 {
 		t.Fatalf("reloaded = %+v", got)
 	}
 }

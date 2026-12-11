@@ -89,7 +89,7 @@ unstage model instead.
 **Local changes and commit**
 - Change tree grouped by directory or flat, with JetBrains-style file type icons
 - Commit files, hunks or single lines; amend; per-repository message drafts
-- Commit and Push (`⌥⌘K`); before-commit checks (gofmt, goimports, golangci-lint, go test)
+- Commit and Push (`⌥⌘K`); your git hooks run as usual, and a failing hook's output shows in the commit window
 - Rollback files, hunks or lines (`⌥⌘Z`); Add, Add to `.gitignore`, Show Diff, Compare with Clipboard
 - Changelists (`F6` to move), Shelve and Unshelve, including partial unshelve
 - Side-by-side or unified diff, word-level highlight, syntax highlight, ignore whitespace, `F7`/`⇧F7` navigation
@@ -213,7 +213,10 @@ No. Commits go through a temporary index, and afterwards only the committed path
 are reset in your real index.
 
 **Do pre-commit hooks, commit signing and credential helpers work?**
-Yes. QuickCommit runs the `git` binary with your config. Credential prompts that
+Yes. QuickCommit runs the `git` binary with your config.
+The pre-commit hook sees exactly what is being committed, a partial selection
+included, so put linters and formatters for any language there (directly or via
+pre-commit, husky + lint-staged or lefthook). QuickCommit has no checks of its own. Credential prompts that
 git would ask in a terminal appear as dialogs (via `GIT_ASKPASS`).
 
 **Does it edit my code?**
@@ -258,7 +261,6 @@ windowservice.go         main window, commit window, menu bar panel
 internal/git/            git CLI wrapper: status, diff, commit, log, branches, blame, merge…
 internal/changes/        changelists and shelf
 internal/askpass/        credential prompts for git
-internal/checks/         before-commit checks
 internal/project/        persisted project list and open tabs
 internal/watch/          debounced file watching (FSEvents on macOS)
 frontend/src/

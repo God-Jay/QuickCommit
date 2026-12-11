@@ -77,7 +77,7 @@ stage / unstage（暂存区）模型。
 **本地改动和提交**
 - 改动树按目录分组或平铺，JetBrains 风格的文件类型图标
 - 按文件、hunk 或单行提交；Amend；每个仓库单独保存提交信息草稿
-- Commit and Push（`⌥⌘K`）；提交前检查（gofmt、goimports、golangci-lint、go test）
+- Commit and Push（`⌥⌘K`）；git hooks 照常执行，hook 失败时输出显示在提交窗口里
 - 按文件、hunk、行回滚（`⌥⌘Z`）；Add、加入 `.gitignore`、Show Diff、与剪贴板比较
 - Changelist（`F6` 移动）、Shelve 和 Unshelve，支持部分恢复
 - 双栏或单栏 diff、字词级高亮、语法高亮、忽略空白、`F7`/`⇧F7` 跳转
@@ -194,7 +194,7 @@ Windows 和 Linux 上 `⌘` 对应 `Ctrl`。
 不会。提交通过临时 index 完成，之后只在真实 index 里重置提交过的路径。
 
 **pre-commit hook、提交签名、credential helper 能用吗？**
-能。QuickCommit 调用的是你自己配置的 `git`。git 在终端里会问的认证信息，这里会以弹窗形式出现（通过 `GIT_ASKPASS`）。
+能。QuickCommit 调用的是你自己配置的 `git`。pre-commit hook 看到的就是这次实际提交的内容（只提交部分 hunk 时也一样），所以任何语言的 lint 和格式化检查都放在 hook 里（直接写，或用 pre-commit、husky + lint-staged、lefthook）。QuickCommit 自己不做检查。git 在终端里会问的认证信息，这里会以弹窗形式出现（通过 `GIT_ASKPASS`）。
 
 **它会修改我的代码吗？**
 不会。diff 和文件查看器都是只读的。回滚、搁置和冲突解决属于 git 操作，丢弃任何内容前都会确认。

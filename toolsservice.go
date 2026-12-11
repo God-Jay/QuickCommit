@@ -13,7 +13,6 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	"quickcommit/internal/checks"
 	"quickcommit/internal/git"
 )
 
@@ -35,8 +34,8 @@ func init() {
 	application.RegisterEvent[AutoFetchFailure](EventAutoFetchFailed)
 }
 
-// ToolsService covers stash, patches, worktrees, the git console, the
-// before-commit checks and auto-fetch (M5).
+// ToolsService covers stash, patches, worktrees, the git console and
+// auto-fetch (M5).
 type ToolsService struct {
 	core *Core
 
@@ -382,37 +381,4 @@ func (s *ToolsService) ChooseFolder(ctx context.Context, root string) (string, e
 		SetTitle("Worktree folder").
 		SetButtonText("Choose").
 		PromptForSingleSelection()
-}
-
-// ---- before-commit checks ----
-
-// ChecksEnabled reports whether any before-commit check is switched on.
-func (s *ToolsService) ChecksEnabled() bool {
-	return checks.Enabled(s.core.settings.Get().Checks)
-}
-
-// CheckTools returns where each check's tool is installed ("" = not found),
-// keyed gofmt, goimports, golangci-lint and go.
-func (s *ToolsService) CheckTools() map[string]string {
-	out := map[string]string{}
-	for _, name := range []string{"gofmt", "goimports", "golangci-lint", "go"} {
-		out[name] = checks.FindTool(name)
-	}
-	return out
-}
-
-// RunChecks runs the enabled before-commit checks on the files to commit.
-func (s *ToolsService) RunChecks(ctx context.Context, root string, paths []string) (*checks.Result, error) {
-	r, err := s.repo(ctx, root)
-	if err != nil {
-		return nil, err
-	}
-	opts := s.core.settings.Get().Checks
-	var res *checks.Result
-	err = RunOp(ctx, r.Root, "Before-commit checks", func(ctx context.Context, progress func(string)) error {
-		var err error
-		res, err = checks.Run(ctx, r.Root, paths, opts, progress)
-		return err
-	})
-	return res, err
 }

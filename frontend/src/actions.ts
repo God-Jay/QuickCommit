@@ -55,7 +55,6 @@
  *   vcs.popup         (root)                          conflicts & tools    — ⌃V quick list
  *   patch.create      (root, opts)                    conflicts & tools
  *   patch.apply       (root)                          conflicts & tools
- *   checks.beforeCommit (root, paths: string[]) => Promise<boolean>  conflicts & tools — run the before-commit checks; false = don't commit
  *   settings.open     ()                              conflicts & tools
  *   stash.list        (root)                          conflicts & tools    — show the Stash tool window
  *   worktrees.open    (root)                          conflicts & tools    — Worktrees dialog

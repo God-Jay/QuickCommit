@@ -11,21 +11,12 @@ import (
 	"sync"
 )
 
-// Checks are the optional before-commit checks (M1.6).
-type Checks struct {
-	Gofmt        bool   `json:"gofmt"`
-	Goimports    bool   `json:"goimports"`
-	GolangciLint bool   `json:"golangciLint"`
-	GoTest       string `json:"goTest"` // package pattern for `go test`, e.g. "./..."; empty = off
-}
-
 // Settings are global, not per project.
 type Settings struct {
 	GitPath           string   `json:"gitPath"`           // empty = git from PATH
 	UpdateMethod      string   `json:"updateMethod"`      // "merge" or "rebase", for Update Project and Pull
 	ProtectedBranches []string `json:"protectedBranches"` // force push is refused to these
 	AutoFetchMinutes  int      `json:"autoFetchMinutes"`  // 0 = off
-	Checks            Checks   `json:"checks"`
 }
 
 // Defaults are used for anything not saved yet.

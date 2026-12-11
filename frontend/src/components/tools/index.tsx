@@ -1,11 +1,10 @@
-// Stash, patches, VCS popup, git console, worktrees, settings and the
-// before-commit checks (M5, M1.6). Importing this module registers the
+// Stash, patches, VCS popup, git console, worktrees and settings (M5).
+// Importing this module registers the
 // actions this area owns (see actions.ts).
 import { Events } from "@wailsio/runtime";
 import { AutofetchFailed } from "../../../bindings/events";
 import { hasAction, registerAction, runAction } from "../../actions";
 import { notify } from "../../ui/toast";
-import { beforeCommit } from "./ChecksDialog";
 import { openApplyPatch, openCreatePatch, type PatchOpts } from "./PatchDialogs";
 import { openSettings } from "./SettingsDialog";
 import { openStashCreate } from "./StashDialog";
@@ -23,7 +22,6 @@ registerAction("patch.apply", (root: string) => openApplyPatch(root));
 registerAction("vcs.popup", (root: string) => openVcsPopup(root));
 registerAction("settings.open", () => openSettings());
 registerAction("worktrees.open", (root: string) => openWorktrees(root));
-registerAction("checks.beforeCommit", (root: string, paths: string[]) => beforeCommit(root, paths ?? []));
 
 // Background fetch failures: one toast per failure streak, in the main window only.
 if (document.documentElement.dataset.view === "main") {

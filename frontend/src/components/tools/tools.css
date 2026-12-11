@@ -165,36 +165,6 @@
 .settings-number { width: 100px; }
 .settings-test { margin: -4px 0 0; font-family: var(--mono); }
 
-/* ---- before-commit checks ---- */
-
-.checks-list {
-  max-height: 420px;
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.checks-title { margin: 0 0 4px; font-size: 13px; }
-
-.checks-item {
-  padding: 4px 8px;
-  border-radius: 4px;
-}
-
-.checks-item.link { cursor: pointer; }
-.checks-item.link:hover { background: var(--hover); }
-.checks-path { font: 12px var(--mono); color: var(--accent); }
-
-.checks-msg {
-  margin: 2px 0 0;
-  font: 12px/1.5 var(--mono);
-  white-space: pre-wrap;
-  word-break: break-word;
-  user-select: text;
-  -webkit-user-select: text;
-}
-
 /* ---- VCS operations popup ---- */
 
 .vcs-popup { display: flex; flex-direction: column; gap: 8px; }

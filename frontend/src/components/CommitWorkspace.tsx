@@ -346,10 +346,6 @@ export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted
       setCommitError(null);
       setNotice(null);
       try {
-        if (hasAction("checks.beforeCommit")) {
-          const ok = await runAction("checks.beforeCommit", root, sel.all);
-          if (ok === false) return;
-        }
         const res = await GitService.Commit(root, {
           message,
           paths: sel.paths,

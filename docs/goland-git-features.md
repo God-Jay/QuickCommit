@@ -21,9 +21,9 @@ QuickCommit 要**替代 GoLand 里的整套 Git 功能**。用户现在主要靠
 
 M0–M5 已全部实现并合并（各功能区由并行子代理开发，再统一合并、验证）。技术栈不变：Go + Wails v3.1.0 + React/TypeScript + Monaco。
 
-- **结构**：后端每个功能区一个服务（`changesservice.go`、`logservice.go`、`branchservice.go`、`remoteservice.go`、`filesservice.go`、`historyservice.go`、`conflictservice.go`、`toolsservice.go`），在 `services.go` 注册；git 操作都在 `internal/git`，另有 `internal/changes`（Changelist、Shelf）、`internal/askpass`、`internal/checks`、`internal/settings`。前端功能区在 `frontend/src/components/<区域>/`，通过 `extensions.tsx`（工具窗口、顶栏按钮、横幅）和 `actions.ts`（动作总线）接入。
+- **结构**：后端每个功能区一个服务（`changesservice.go`、`logservice.go`、`branchservice.go`、`remoteservice.go`、`filesservice.go`、`historyservice.go`、`conflictservice.go`、`toolsservice.go`），在 `services.go` 注册；git 操作都在 `internal/git`，另有 `internal/changes`（Changelist、Shelf）、`internal/askpass`、`internal/settings`。前端功能区在 `frontend/src/components/<区域>/`，通过 `extensions.tsx`（工具窗口、顶栏按钮、横幅）和 `actions.ts`（动作总线）接入。
 - **已在界面里验证过**（server 模式 + 测试仓库）：按 hunk 部分提交、Push 到 bare 远程、分支弹窗、Smart Checkout、三栏合并解决冲突并完成 merge、Project 文件树和只读查看器、Go to File、Annotate、⌃V 操作弹窗、Stash 创建/Pop、Git Console、设置对话框、Log 右键菜单。
-- **未在界面里逐项验证**：交互式 rebase、Reset、Cherry-pick 等 Log 操作，Pull/Update Project、Clone、远程管理、标签、Changelist、Shelf、回滚、文件历史、Find in Files、补丁、Worktree、提交前检查、自动 fetch（这些都有 Go 单元测试）；认证弹窗、菜单栏图标、多窗口、单实例只能在原生应用里测。
+- **未在界面里逐项验证**：交互式 rebase、Reset、Cherry-pick 等 Log 操作，Pull/Update Project、Clone、远程管理、标签、Changelist、Shelf、回滚、文件历史、Find in Files、补丁、Worktree、自动 fetch（这些都有 Go 单元测试）；认证弹窗、菜单栏图标、多窗口、单实例只能在原生应用里测。
 - **已知限制**：hunk 级 Changelist 未做；重命名/二进制/子模块文件只能整文件提交；合并工具不处理 delete/modify 和二进制冲突（用 Accept Yours/Theirs）；交互式 rebase 不支持跨 merge commit；Windows 的 askpass 脚本未测试。
 
 ---
@@ -96,10 +96,9 @@ M0–M5 已全部实现并合并（各功能区由并行子代理开发，再统
 - [ ] 作者覆盖（`--author`）、Sign-off、签名（遵循 git 配置）
 - [ ] 提交按钮下拉：**Commit**、**Commit and Push…**（⌥⌘K）、Create Patch
 
-### 1.6 提交前检查（可配置，可以放到 M5）
-- 对勾选的 Go 文件执行 gofmt / goimports、golangci-lint、指定的 go test
-- 发现问题时列出来，提供“仍然提交”和“查看”两个选项
+### 1.6 提交前检查
 - 正常执行 Git hooks，失败时显示 hook 的输出（已实现）
+- 不做内置检查：曾经内置的 Go 检查（gofmt / goimports、golangci-lint、go test）已删除，因为它只支持 Go，而且检查的是磁盘上的整个文件。各语言的检查放在 pre-commit hook 里，hook 看到的是实际提交的内容
 
 ### 1.7 Changelist
 - 新建、重命名、删除；设置**活动 Changelist**（新出现的改动自动归入它）
@@ -211,7 +210,7 @@ M0–M5 已全部实现并合并（各功能区由并行子代理开发，再统
 - VCS 操作快捷弹窗（⌃V）：常用 Git 操作的快捷列表
 - Git 命令日志：显示执行过的每一条 git 命令和输出，用来排查问题
 - Worktree 管理
-- 设置：git 可执行文件路径、更新方式（merge 或 rebase）、提交前检查、受保护分支、自动 fetch 的间隔
+- 设置：git 可执行文件路径、更新方式（merge 或 rebase）、受保护分支、自动 fetch 的间隔
 
 ---
 
