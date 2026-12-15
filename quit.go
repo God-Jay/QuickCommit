@@ -29,6 +29,7 @@ func shouldQuit() bool {
 		if w, ok := application.Get().Window.GetByName(mainWindowName); ok {
 			w.Hide()
 		}
+		updateDockIcon(nil)
 	})
 	return false
 }

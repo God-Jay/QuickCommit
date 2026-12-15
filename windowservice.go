@@ -115,6 +115,7 @@ func newChangesWindow(name, title, url string, id *string) *application.WebviewW
 		// Outside the lock: reading the bounds waits for the main thread.
 		if shown {
 			rememberPlace(changesKind, w)
+			updateDockIcon(w)
 		}
 		changesWindows.Lock()
 		defer changesWindows.Unlock()
@@ -216,6 +217,7 @@ func (s *WindowService) OpenChangesWindow(spec ChangesSpec) {
 	placeWindow(w, changesKind, changesWidth, changesHeight, others)
 	w.Show()
 	w.Focus()
+	updateDockIcon(nil)
 
 	// Load the next spare while the user looks at this one.
 	go func() {
@@ -294,6 +296,7 @@ func showMain() {
 		w.UnMinimise()
 		w.Focus()
 	}
+	updateDockIcon(nil)
 	// App.Show calls AppKit directly (unlike window methods, it doesn't hop to
 	// the main thread); from a binding call's goroutine that traps.
 	application.InvokeAsync(app.Show)
@@ -305,6 +308,7 @@ func openCommitDialog(root string) *application.WebviewWindow {
 	if w, ok := app.Window.GetByName(name); ok {
 		w.Show()
 		w.Focus()
+		updateDockIcon(nil)
 		return nil
 	}
 	w := app.Window.NewWithOptions(application.WebviewWindowOptions{
@@ -317,7 +321,9 @@ func openCommitDialog(root string) *application.WebviewWindow {
 		BackgroundColour: application.NewRGB(30, 31, 34),
 		URL:              "/?view=commit&root=" + url.QueryEscape(root),
 	})
+	w.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) { updateDockIcon(w) })
 	w.Focus()
+	updateDockIcon(nil)
 	return w
 }
 
@@ -345,10 +351,12 @@ func newMainWindow(app *application.App) *application.WebviewWindow {
 			},
 		},
 	})
-	// Closing the main window hides it; the app lives on in the menu bar.
+	// Closing the main window hides it; the app lives on in the menu bar,
+	// and leaves the Dock once no other window is open.
 	w.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		w.Hide()
 		e.Cancel()
+		updateDockIcon(nil)
 	})
 	return w
 }

@@ -111,6 +111,7 @@ func runMain(openPath string) {
 		},
 	})
 
+	dockFollowsWindows = true
 	newMainWindow(app)
 	newTray(app, trayIcon)
 
