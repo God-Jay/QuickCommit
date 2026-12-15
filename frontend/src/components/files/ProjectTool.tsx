@@ -13,7 +13,7 @@ import { FileViewer } from "./FileViewer";
 import { DotFolderIcon, LocateIcon, SearchIcon } from "./icons";
 import { openFindInFiles } from "./FindInFiles";
 import { openGoToFile } from "./QuickOpen";
-import { allDirs, closeViewerTabs, COLLAPSE_ALL_KEY, EXPAND_ALL_KEY, filesStore, getFileList, parentDirs, setAnnotate, setShowDotDirs, useFileList, useShowDotDirs, type FileList, type ViewerTab } from "./store";
+import { allDirs, closeViewerTabs, COLLAPSE_ALL_KEY, EXPAND_ALL_KEY, filesStore, getFileList, parentDirs, setAnnotate, setShowDotDirs, treeSelection, useFileList, useShowDotDirs, type FileList, type ViewerTab } from "./store";
 import { runAction } from "../../actions";
 import "./actions";
 import "./files.css";
@@ -126,7 +126,7 @@ export function ProjectTool({ root, rootName, active, dark }: Props) {
         ) : since !== null && changedCount === 0 ? (
           <div className="empty hf-empty muted">No files changed since {formatSince(since)}</div>
         ) : (
-          <FileTree root={root} rootName={rootName} list={shown} selected={state.treeSelected} expanded={state.expanded} revealNonce={state.treeRevealNonce} dark={dark} showDotDirs={showDotDirs} />
+          <FileTree root={root} rootName={rootName} list={shown} selected={state.treeSelected} selection={treeSelection(state)} expanded={state.expanded} revealNonce={state.treeRevealNonce} dark={dark} showDotDirs={showDotDirs} />
         )}
       </div>
       <div className="splitter" onMouseDown={startResize} />
@@ -141,7 +141,7 @@ function revealInTree(root: string, path: string, isDir: boolean, showDotDirs: b
   filesStore(root).set((s) => {
     const expanded = new Set(s.expanded);
     for (const d of parentDirs(path)) expanded.add(d);
-    return { ...s, expanded, treeSelected: path, treeRevealNonce: s.treeRevealNonce + 1 };
+    return { ...s, expanded, treeSelected: path, treeMulti: [path], treeRevealNonce: s.treeRevealNonce + 1 };
   });
 }
 

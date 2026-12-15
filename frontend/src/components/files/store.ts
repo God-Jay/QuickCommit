@@ -24,8 +24,10 @@ export interface FilesState {
   active: string | null;
   /** Scroll the viewer of tab `key` to `line`; nonce makes repeats count. */
   reveal: { key: string; line: number; nonce: number } | null;
-  /** Selected row in the tree, and directories expanded there. */
+  /** Selected row in the tree (the lead one of a multiple selection), and directories expanded there. */
   treeSelected: string | null;
+  /** Rows selected with ⌘/Shift-click or Shift+arrows; only counts while it holds treeSelected (see treeSelection). */
+  treeMulti: string[];
   expanded: Set<string>;
   /** Bumped when the tree should scroll to treeSelected. */
   treeRevealNonce: number;
@@ -42,10 +44,19 @@ const stores = new Map<string, ReturnType<typeof createStore<FilesState>>>();
 export function filesStore(root: string) {
   let s = stores.get(root);
   if (!s) {
-    s = createStore<FilesState>({ tabs: [], active: null, reveal: null, treeSelected: null, expanded: new Set([""]), treeRevealNonce: 0 });
+    s = createStore<FilesState>({ tabs: [], active: null, reveal: null, treeSelected: null, treeMulti: [], expanded: new Set([""]), treeRevealNonce: 0 });
     stores.set(root, s);
   }
   return s;
+}
+
+/**
+ * The paths selected in the tree. Selecting a path elsewhere (file.open)
+ * only sets treeSelected: one outside treeMulti drops the multiple selection.
+ */
+export function treeSelection(s: FilesState): string[] {
+  if (s.treeSelected === null) return [];
+  return s.treeMulti.includes(s.treeSelected) ? s.treeMulti : [s.treeSelected];
 }
 
 let nonce = 1;

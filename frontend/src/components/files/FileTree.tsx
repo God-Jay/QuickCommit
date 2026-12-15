@@ -12,6 +12,7 @@ import { notifyError } from "../../ui/toast";
 import { refreshChanges } from "../changes/actions";
 import { showDiffDialog } from "../changes/dialogs";
 import { showHistory } from "../history/store";
+import { isMac } from "../../util";
 import { SubmoduleIcon } from "./icons";
 import { VirtualList, type VirtualListHandle } from "./VirtualList";
 
@@ -19,6 +20,7 @@ const ROW = 22;
 const NONE: string[] = [];
 const ADD_KEY = "alt+mod+a";
 const DIFF_KEY = "mod+d";
+const SELECT_ALL_KEY = "mod+a";
 type IgnoreFile = ".gitignore" | ".git/info/exclude";
 
 interface DirNode {
@@ -101,7 +103,10 @@ interface Props {
   root: string;
   rootName: string;
   list: FileList;
+  /** The lead selected row. */
   selected: string | null;
+  /** Every selected row, the lead included. */
+  selection: string[];
   expanded: Set<string>;
   revealNonce: number;
   dark: boolean;
@@ -110,7 +115,7 @@ interface Props {
 }
 
 /** The Project view: tracked and unignored files, coloured by status, virtualized. */
-export function FileTree({ root, rootName, list, selected, expanded, revealNonce, dark, showDotDirs }: Props) {
+export function FileTree({ root, rootName, list, selected, selection, expanded, revealNonce, dark, showDotDirs }: Props) {
   const tree = useMemo(() => buildDirTree(list.files.files ?? [], list.files.submodules ?? []), [list.files]);
   const listed = useMemo(() => new Set(list.files.files ?? []), [list.files]);
   const trackedDotDirs = list.files.trackedDotDirs ?? NONE;
@@ -119,7 +124,12 @@ export function FileTree({ root, rootName, list, selected, expanded, revealNonce
   const ignoredDirs = list.files.ignoredDirs ?? [];
   const isIgnored = (path: string) => ignoredDirs.some((d) => path === d || path.startsWith(`${d}/`));
   const selIndex = rows.findIndex((r) => r.path === selected);
+  const selSet = new Set(selection);
+  /** The selected rows the tree shows, in its order: what commands act on (a collapsed folder's rows are left out). */
+  const selectedRows = rows.filter((r) => selSet.has(r.path));
   const store = filesStore(root);
+  /** Where Shift-click and Shift+arrows extend from. */
+  const anchor = useRef<string | null>(null);
 
   // Scroll to the selection when something asked for it (file.open, Select Opened File).
   const lastNonce = useRef(revealNonce);
@@ -130,7 +140,35 @@ export function FileTree({ root, rootName, list, selected, expanded, revealNonce
     }
   }, [revealNonce, selIndex]);
 
-  const select = (path: string) => store.set((s) => ({ ...s, treeSelected: path }));
+  const setSelection = (paths: string[], lead: string | null) => store.set((s) => ({ ...s, treeSelected: lead, treeMulti: paths }));
+  const select = (path: string) => {
+    anchor.current = path;
+    setSelection([path], path);
+  };
+  /** Selects the rows from the anchor to row i, making i the lead. */
+  const selectRange = (i: number) => {
+    const a = anchor.current !== null && selSet.has(anchor.current) ? rows.findIndex((r) => r.path === anchor.current) : selIndex;
+    if (a < 0) return select(rows[i].path);
+    const [from, to] = a < i ? [a, i] : [i, a];
+    setSelection(rows.slice(from, to + 1).map((r) => r.path), rows[i].path);
+  };
+  /** ⌘/Ctrl-click: adds the row to the selection or takes it out. */
+  const toggle = (path: string) => {
+    anchor.current = path;
+    if (!selSet.has(path)) return setSelection([...selection, path], path);
+    const rest = selection.filter((p) => p !== path);
+    setSelection(rest, rest.length > 0 ? rest[rest.length - 1] : null);
+  };
+  const onRowMouseDown = (e: React.MouseEvent, i: number) => {
+    const path = rows[i].path;
+    // Right-click (⌃-click on macOS) keeps a selection it lands in, for the context menu.
+    if (e.button === 2 || (isMac && e.ctrlKey)) {
+      if (!selSet.has(path)) select(path);
+    } else if (e.button !== 0) return;
+    else if (e.shiftKey) selectRange(i);
+    else if (isMac ? e.metaKey : e.ctrlKey) toggle(path);
+    else select(path);
+  };
   const setExpanded = (path: string, open: boolean) =>
     store.set((s) => {
       const next = new Set(s.expanded);
@@ -141,6 +179,9 @@ export function FileTree({ root, rootName, list, selected, expanded, revealNonce
   const open = (row: TreeRow) => {
     if (row.kind === "file") openViewerTab(root, row.path);
     else if (row.hasChildren) setExpanded(row.path, !expanded.has(row.path));
+  };
+  const openFiles = (targets: TreeRow[]) => {
+    for (const r of targets) if (r.kind === "file") openViewerTab(root, r.path);
   };
 
   // ---- git commands -------------------------------------------------------
@@ -188,6 +229,14 @@ export function FileTree({ root, rootName, list, selected, expanded, revealNonce
       notifyError(`Could not add to ${file}`, err);
     }
   };
+  /** Unversioned files at or under any of the rows. */
+  const untrackedOf = (targets: TreeRow[]): string[] => [...new Set(targets.flatMap(untrackedUnder))].sort(cmp);
+  /** ignorePatterns of each row, without those a selected folder's pattern already covers. */
+  const ignorePatternsOf = (targets: TreeRow[]): string[] => {
+    const all = [...new Set(targets.flatMap((r) => ignorePatterns(r, untrackedUnder(r))))];
+    const dirs = all.filter((p) => p.endsWith("/"));
+    return all.filter((p) => !dirs.some((d) => p !== d && p.startsWith(d))).sort(cmp);
+  };
   const showDiff = (row: TreeRow) => {
     const change = row.kind === "file" ? list.changes.get(row.path) : undefined;
     if (change) showDiffDialog(root, change, dark);
@@ -204,21 +253,28 @@ export function FileTree({ root, rootName, list, selected, expanded, revealNonce
       store.set((s) => ({ ...s, expanded: new Set([""]) }));
       return;
     }
+    if (matchHotkey(SELECT_ALL_KEY, e.nativeEvent)) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (rows.length > 0) setSelection(rows.map((r) => r.path), selected !== null && selIndex >= 0 ? selected : rows[0].path);
+      return;
+    }
     const row = rows[selIndex];
     // Handled here, and kept from the window's shortcuts (⌘D there is the Commit view's).
     if (row && (matchHotkey(ADD_KEY, e.nativeEvent) || matchHotkey(DIFF_KEY, e.nativeEvent))) {
       e.preventDefault();
       e.stopPropagation();
-      if (matchHotkey(ADD_KEY, e.nativeEvent)) addToVcs(untrackedUnder(row));
+      if (matchHotkey(ADD_KEY, e.nativeEvent)) addToVcs(untrackedOf(selectedRows));
       else showDiff(row);
       return;
     }
+    // Shift with the arrow, page and Home/End keys extends the selection.
     const go = (i: number) => {
-      const r = rows[Math.max(0, Math.min(rows.length - 1, i))];
-      if (r) {
-        select(r.path);
-        vl.current?.scrollToIndex(rows.indexOf(r));
-      }
+      const k = Math.max(0, Math.min(rows.length - 1, i));
+      if (!rows[k]) return;
+      if (e.shiftKey) selectRange(k);
+      else select(rows[k].path);
+      vl.current?.scrollToIndex(k);
     };
     switch (e.key) {
       case "ArrowDown":
@@ -250,7 +306,8 @@ export function FileTree({ root, rootName, list, selected, expanded, revealNonce
         else if (row.parent !== null) go(rows.findIndex((r) => r.path === row.parent && r.kind !== "file"));
         break;
       case "Enter":
-        if (row) open(row);
+        if (selectedRows.length > 1) openFiles(selectedRows);
+        else if (row) open(row);
         break;
       default:
         return;
@@ -259,6 +316,11 @@ export function FileTree({ root, rootName, list, selected, expanded, revealNonce
   };
 
   const menu = (e: React.MouseEvent, row: TreeRow) => {
+    // On a selected row, the menu acts on every selected row; elsewhere, on that row alone.
+    if (selSet.has(row.path) && selectedRows.length > 1) {
+      showContextMenu(e, withoutStraySeparators(multiMenu(selectedRows)));
+      return;
+    }
     select(row.path);
     const isDir = row.kind !== "file";
     const isFile = row.kind === "file";
@@ -289,14 +351,29 @@ export function FileTree({ root, rootName, list, selected, expanded, revealNonce
       { label: revealLabel, onClick: () => reveal(root, row.path) },
       { label: terminalLabel, onClick: () => openInTerminal(root, row.path) },
     ];
-    // Sections can be empty (a submodule has no git commands): no stray separators.
-    const shown: MenuItem[] = [];
-    for (const x of items) {
-      if (!x || (x.separator && (shown.length === 0 || shown[shown.length - 1].separator))) continue;
-      shown.push(x);
-    }
-    if (shown[shown.length - 1]?.separator) shown.pop();
-    showContextMenu(e, shown);
+    showContextMenu(e, withoutStraySeparators(items));
+  };
+  /** The commands that make sense for several rows at once. */
+  const multiMenu = (targets: TreeRow[]): (MenuItem | false)[] => {
+    const files = targets.filter((r) => r.kind === "file");
+    const untracked = untrackedOf(targets);
+    const patterns = ignorePatternsOf(targets);
+    const relative = targets.filter((r) => r.kind !== "root").map((r) => r.path);
+    return [
+      files.length > 0 && { label: files.length === 1 ? "Open" : `Open ${files.length} Files`, onClick: () => openFiles(files) },
+      { separator: true },
+      { label: "Add", shortcut: hotkeyLabel(ADD_KEY), disabled: untracked.length === 0, onClick: () => addToVcs(untracked) },
+      untracked.length > 0 && {
+        label: "Add to .gitignore",
+        submenu: [
+          { label: ".gitignore", onClick: () => ignore(".gitignore", patterns) },
+          { label: ".git/info/exclude", onClick: () => ignore(".git/info/exclude", patterns) },
+        ],
+      },
+      { separator: true },
+      { label: "Copy Paths", onClick: () => copyText(targets.map((r) => joinPath(root, r.path)).join("\n"), "Paths copied") },
+      relative.length > 0 && { label: "Copy Relative Paths", onClick: () => copyText(relative.join("\n"), "Paths copied") },
+    ];
   };
 
   return (
@@ -318,11 +395,11 @@ export function FileTree({ root, rootName, list, selected, expanded, revealNonce
           <div
             key={`${row.kind}:${row.path}`}
             role="treeitem"
-            aria-selected={i === selIndex}
+            aria-selected={selSet.has(row.path)}
             aria-expanded={row.hasChildren ? isOpen : undefined}
-            className={`row ${i === selIndex ? "selected" : ""}`}
+            className={`row ${selSet.has(row.path) ? "selected" : ""}`}
             style={{ ...style, paddingLeft: 4 + row.depth * 16 }}
-            onMouseDown={() => select(row.path)}
+            onMouseDown={(e) => onRowMouseDown(e, i)}
             onDoubleClick={() => open(row)}
             onContextMenu={(e) => menu(e, row)}
             title={row.kind === "submodule" ? `${row.path} (submodule)` : undefined}
@@ -330,9 +407,9 @@ export function FileTree({ root, rootName, list, selected, expanded, revealNonce
             <span
               className={`chevron ${isOpen ? "open" : ""} ${row.hasChildren ? "" : "hidden"}`}
               onMouseDown={(e) => {
+                // Opening a folder keeps the selection, so files can be picked across folders.
                 e.stopPropagation();
-                select(row.path);
-                if (row.hasChildren) setExpanded(row.path, !isOpen);
+                if (e.button === 0 && row.hasChildren) setExpanded(row.path, !isOpen);
               }}
             >
               <Chevron />
@@ -346,4 +423,15 @@ export function FileTree({ root, rootName, list, selected, expanded, revealNonce
       }}
     />
   );
+}
+
+/** Sections can be empty (a submodule has no git commands): drops the separators that would be left stray. */
+function withoutStraySeparators(items: (MenuItem | false)[]): MenuItem[] {
+  const shown: MenuItem[] = [];
+  for (const x of items) {
+    if (!x || (x.separator && (shown.length === 0 || shown[shown.length - 1].separator))) continue;
+    shown.push(x);
+  }
+  if (shown[shown.length - 1]?.separator) shown.pop();
+  return shown;
 }
