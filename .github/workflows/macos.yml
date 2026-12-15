@@ -129,7 +129,7 @@ jobs:
             --title "QuickCommit ${TAG#v}" \
             --generate-notes \
             $PRERELEASE \
-            --notes "Requires macOS 12 or later.
+            --notes "Requires macOS 13 or later.
           - \`macos-universal\`: runs on both Apple Silicon and Intel Macs.
           - \`macos-arm64\`: Apple Silicon only, smaller download.
 

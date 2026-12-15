@@ -104,7 +104,7 @@ stage / unstage（暂存区）模型。
 ## 安装
 
 打了版本标签的版本会发布在 [GitHub Releases](https://github.com/God-Jay/QuickCommit/releases)，
-支持 macOS 12 及以上：`macos-universal`（Apple Silicon 和 Intel 都能用）和 `macos-arm64`
+支持 macOS 13 及以上：`macos-universal`（Apple Silicon 和 Intel 都能用）和 `macos-arm64`
 （只支持 Apple Silicon，体积更小）。应用是 ad-hoc 签名，没有公证。如果 macOS 提示已损坏或无法打开，
 把它移到 `/Applications` 后运行：
 
@@ -117,7 +117,7 @@ xattr -dr com.apple.quarantine /Applications/quickcommit.app
 也可以从源码构建（主要支持 macOS；Windows 和 Linux 可以通过 Wails 构建，但测试较少）：
 
 ```bash
-# 需要 Go 1.26+、Node.js（带 npm）和 Wails v3 CLI
+# 需要 Go 1.27+、Node.js（带 npm）和 Wails v3 CLI
 go install github.com/wailsapp/wails/v3/cmd/wails3@latest
 
 git clone <本仓库地址> quickcommit && cd quickcommit

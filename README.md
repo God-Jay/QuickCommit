@@ -117,7 +117,7 @@ unstage model instead.
 ## Install
 
 Tagged versions are published on [GitHub Releases](https://github.com/God-Jay/QuickCommit/releases)
-for macOS 12 or later: `macos-universal` (Apple Silicon and Intel) and
+for macOS 13 or later: `macos-universal` (Apple Silicon and Intel) and
 `macos-arm64` (Apple Silicon only, smaller). The app is ad-hoc signed, not
 notarized. If macOS says it is damaged or can't be opened, move it to
 `/Applications` and run:
@@ -132,7 +132,7 @@ Or build from source (macOS is the main target; Windows and Linux builds come
 from Wails but are less tested):
 
 ```bash
-# Go 1.26+, Node.js with npm, and the Wails v3 CLI
+# Go 1.27+, Node.js with npm, and the Wails v3 CLI
 go install github.com/wailsapp/wails/v3/cmd/wails3@latest
 
 git clone <this repository> quickcommit && cd quickcommit
