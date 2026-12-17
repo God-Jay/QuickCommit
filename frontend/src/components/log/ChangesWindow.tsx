@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Events } from "@wailsio/runtime";
+import { Events, Window } from "@wailsio/runtime";
 import { ChangesShow } from "../../../bindings/events";
 import { WindowService, type ChangesSpec } from "../../../bindings/quickcommit";
 import { Status } from "../../../bindings/quickcommit/internal/git/models";
@@ -92,6 +92,24 @@ export function ChangesWindow({ id: givenId, spare, dark }: { id: string; spare:
       alive = false;
     };
   }, [id, spare]);
+  // Esc closes the window, as it closes the dialog these changes open in otherwise.
+  useEffect(() => {
+    if (!id) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.isComposing) return;
+      // A menu or a dialog of the window closes first.
+      if (document.querySelector(".context-menu, .dialog-backdrop")) return;
+      // Monaco's text input cancels every Esc without handling it; when it does
+      // handle one (closing find), it stops it and the key never gets here.
+      const inEditor = !!(e.target as HTMLElement | null)?.closest?.(".monaco-editor");
+      if (e.defaultPrevented && !inEditor) return;
+      e.preventDefault();
+      Window.Close().catch(() => {});
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [id]);
+
   useEffect(() => {
     if (!id) return;
     WindowService.ChangesWindowSpec(id)
