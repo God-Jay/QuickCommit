@@ -15,7 +15,8 @@ export interface DialogProps {
 
 /**
  * A modal dialog inside the current window. Esc and clicking the backdrop
- * close it (unless something inside handled Esc first).
+ * close it (unless something inside handled Esc first, with preventDefault
+ * or stopPropagation).
  */
 export function Dialog({ title, onClose, children, footer, width = 520, height, large }: DialogProps) {
   const ref = useRef<HTMLDivElement>(null);
@@ -27,7 +28,13 @@ export function Dialog({ title, onClose, children, footer, width = 520, height, 
     return () => prev?.focus?.();
   }, []);
   const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Escape" && !e.defaultPrevented && !(e.target as HTMLElement).closest(".monaco-editor")) {
+    // Esc closes the dialog from anywhere, also from inside an editor. Monaco's
+    // text input (a textarea without EditContext, as in WKWebView) cancels
+    // every Esc it sees without handling it, so in an editor defaultPrevented
+    // means nothing; when Monaco does use the key (closing find, a hover…) it
+    // also stops it, and it never gets here.
+    const inEditor = !!(e.target as HTMLElement).closest?.(".monaco-editor");
+    if (e.key === "Escape" && !e.nativeEvent.isComposing && (inEditor || !e.defaultPrevented)) {
       e.stopPropagation();
       onClose();
     } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {

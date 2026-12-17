@@ -282,15 +282,9 @@ export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted
     [root, toggleCheck],
   );
 
-  // F7 on the last change of a file goes to the next file (expanding folders on the way).
-  const onNavigateFile = useCallback(
-    (dir: "next" | "previous") => {
-      const files = allRows.filter((r) => r.node.kind === "file");
-      if (files.length === 0) return false;
-      const i = files.findIndex((r) => r.node.id === selectedId);
-      const j = dir === "next" ? i + 1 : i < 0 ? files.length - 1 : i - 1;
-      if (j < 0 || j >= files.length) return false;
-      const target = files[j];
+  /** Selects a row, expanding the folders above it. */
+  const revealRow = useCallback(
+    (target: Row) => {
       const parents = new Map(allRows.map((r) => [r.node.id, r.parentId]));
       setCollapsed((prev) => {
         const next = new Set(prev);
@@ -298,9 +292,29 @@ export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted
         return next;
       });
       setSelectedId(target.node.id);
-      return true;
+    },
+    [allRows],
+  );
+
+  // F7 on the last change of a file goes to the next file (expanding folders on the way).
+  const adjacentRow = useCallback(
+    (dir: "next" | "previous") => {
+      const files = allRows.filter((r) => r.node.kind === "file");
+      const i = files.findIndex((r) => r.node.id === selectedId);
+      const j = dir === "next" ? i + 1 : i < 0 ? files.length - 1 : i - 1;
+      return files[j] ?? null;
     },
     [allRows, selectedId],
+  );
+  const adjacentFile = useCallback((dir: "next" | "previous") => adjacentRow(dir)?.node.name ?? null, [adjacentRow]);
+  const onNavigateFile = useCallback(
+    (dir: "next" | "previous") => {
+      const target = adjacentRow(dir);
+      if (!target) return false;
+      revealRow(target);
+      return true;
+    },
+    [adjacentRow, revealRow],
   );
 
   // ---- message & commit --------------------------------------------------
@@ -570,7 +584,22 @@ export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted
     refreshChanges(root);
   };
 
-  const openDiff = (row: Row | null) => row?.node.change && showDiffDialog(root, row.node.change, dark);
+  // The diff window steps through the files in tree order; the tree's selection follows it.
+  const allRowsRef = useRef(allRows);
+  allRowsRef.current = allRows;
+  const revealRef = useRef(revealRow);
+  revealRef.current = revealRow;
+  const openDiff = (row: Row | null) => {
+    if (!row?.node.change) return;
+    const files = allRows.flatMap((r) => (r.node.kind === "file" && r.node.change ? [r.node.change] : []));
+    showDiffDialog(root, row.node.change, dark, {
+      files,
+      onSelect: (c) => {
+        const target = allRowsRef.current.find((r) => r.node.kind === "file" && r.node.change?.path === c.path);
+        if (target) revealRef.current(target);
+      },
+    });
+  };
 
   const openMenu = (row: Row, e: React.MouseEvent) => {
     const node = row.node;
@@ -903,6 +932,7 @@ export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted
             onRollback={onRollbackPart}
             onShelve={onShelvePart}
             onNavigateFile={onNavigateFile}
+            adjacentFile={adjacentFile}
           />
         </div>
 

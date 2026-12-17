@@ -6,7 +6,7 @@ import { Status, type Change } from "../../../bindings/quickcommit/internal/git/
 import { Dialog, openDialog } from "../../ui/Dialog";
 import { notify, notifyError } from "../../ui/toast";
 import { languageFor, monaco } from "../../monaco";
-import { RevisionDiff, WORKTREE } from "../RevisionDiff";
+import { DiffDialog } from "./DiffDialog";
 import "./changes.css";
 
 const STATUS_WORD: Record<string, string> = {
@@ -261,17 +261,15 @@ export function showPatchDialog(root: string, patch: string, name = "changes.pat
 
 // ---- diff ----------------------------------------------------------------------
 
-/** Full-window diff of one changed file: HEAD against the working tree. */
-export function showDiffDialog(root: string, change: Change, dark: boolean) {
-  const from = change.status === Status.StatusAdded || change.status === Status.StatusUntracked ? "" : "HEAD";
-  const to = change.status === Status.StatusDeleted ? "" : WORKTREE;
-  return openDialog((close) => (
-    <Dialog title={change.origPath ? `${change.origPath} → ${change.path}` : change.path} onClose={() => close()} large>
-      <div className="qc-dialog-diff">
-        <RevisionDiff root={root} path={change.path} oldPath={change.origPath} from={from} to={to} dark={dark} />
-      </div>
-    </Dialog>
-  ));
+/**
+ * Full-window diff of a changed file: HEAD against the working tree. With
+ * `files` (which should hold `change`) the window steps through them too;
+ * `onSelect` hears which file it moved to.
+ */
+export function showDiffDialog(root: string, change: Change, dark: boolean, opts: { files?: Change[]; onSelect?: (change: Change) => void } = {}) {
+  const at = opts.files?.findIndex((c) => c.path === change.path) ?? -1;
+  const files = at >= 0 ? opts.files! : [change];
+  return openDialog((close) => <DiffDialog root={root} files={files} start={Math.max(0, at)} dark={dark} onSelect={opts.onSelect} onClose={() => close()} />);
 }
 
 /** A read-only Monaco diff of two strings. */

@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from "react";
 import { ChangesService } from "../../bindings/quickcommit";
 import type { Change, DiffContent, FileHunks, FileSelection, Hunk } from "../../bindings/quickcommit/internal/git/models";
 import { languageFor, monaco } from "../monaco";
@@ -10,6 +10,10 @@ import "./changes/changes.css";
 export interface DiffViewHandle {
   goToDiff(target: "next" | "previous"): void;
 }
+
+/** How long the "press again for the next file" hint stays (and the second press counts). */
+const HINT_MS = 4000;
+const FLASH_MS = 1200;
 
 interface Props {
   root: string;
@@ -26,8 +30,22 @@ interface Props {
   onRollback?: (path: string, sel: FileSelection, what: string) => void;
   /** Shelve some changes of the file (they are rolled back after shelving). */
   onShelve?: (path: string, sel: FileSelection) => void;
-  /** F7 past the last change: move to the next (or previous) file. Returns false at the end of the list. */
+  /**
+   * F7 past the last change: move to the next (or previous) file. Returns false at the end of the list.
+   * As in GoLand, the first press past the end only says so; the second one moves.
+   */
   onNavigateFile?: (dir: "next" | "previous") => boolean;
+  /** Name of the file onNavigateFile would move to, or null when there is none. */
+  adjacentFile?: (dir: "next" | "previous") => string | null;
+  /** ⌥← and ⌥→ in the editor call onNavigateFile (the diff window; the commit tool keeps word moves). */
+  fileKeys?: boolean;
+  /** Toolbar items after the change arrows (the diff window's file navigator). */
+  toolbarExtra?: ReactNode;
+  /**
+   * Focus the editor whenever a file is shown and the focus is not on something
+   * else: on the page, or on an element around the view.
+   */
+  autoFocus?: boolean;
 }
 
 type Load =
@@ -69,6 +87,8 @@ export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView(prop
   live.current.text = load.kind === "ready" && !load.diff.binary && !load.diff.tooLarge && !load.diff.submodule;
   live.current.sideBySide = sideBySide;
   const pendingJump = useRef<"first" | "last">("first");
+  const fileKeys = useRef<monaco.editor.IContextKey<boolean>[]>([]);
+  const flash = useRef<{ mod?: monaco.editor.IEditorDecorationsCollection; orig?: monaco.editor.IEditorDecorationsCollection }>({});
   const decos = useRef<{ mod?: monaco.editor.IEditorDecorationsCollection; orig?: monaco.editor.IEditorDecorationsCollection }>({});
 
   const anchors = (): number[] => {
@@ -81,28 +101,94 @@ export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView(prop
     return [...new Set(list)].sort((a, b) => a - b);
   };
 
-  const reveal = (line: number) => {
-    const m = editor.current?.getModifiedEditor();
-    if (!m) return;
-    m.setPosition({ lineNumber: line, column: 1 });
-    m.revealLineInCenter(line);
+  /** Lines of the change at an anchor, on each side, for the flash. */
+  const changeLines = (line: number): { mod: [number, number] | null; orig: [number, number] | null } => {
+    const h = live.current.hunks?.hunks?.find((x) => hunkAnchor(x) === line);
+    if (h) {
+      return {
+        mod: h.newLines > 0 ? [h.newStart, h.newStart + h.newLines - 1] : null,
+        orig: h.oldLines > 0 ? [h.oldStart, h.oldStart + h.oldLines - 1] : null,
+      };
+    }
+    const c = editor.current?.getLineChanges()?.find((x) => Math.max(1, x.modifiedStartLineNumber) === line);
+    if (!c) return { mod: [line, line], orig: null };
+    return {
+      mod: c.modifiedEndLineNumber > 0 ? [c.modifiedStartLineNumber, c.modifiedEndLineNumber] : null,
+      orig: c.originalEndLineNumber > 0 ? [c.originalStartLineNumber, c.originalEndLineNumber] : null,
+    };
   };
 
-  const goToDiff = (target: "next" | "previous") => {
+  const flashTimer = useRef<number | undefined>(undefined);
+  const reveal = (line: number, focus = false) => {
+    const e = editor.current;
+    const m = e?.getModifiedEditor();
+    if (!e || !m) return;
+    m.setPosition({ lineNumber: line, column: 1 });
+    m.revealLineInCenter(line);
+    if (focus || live.current.props.autoFocus) m.focus();
+    // Mark the change for a moment, so the eye finds where the caret went.
+    const { mod: modLines, orig: origLines } = changeLines(line);
+    const deco = (r: [number, number] | null): monaco.editor.IModelDeltaDecoration[] =>
+      r ? [{ range: new monaco.Range(r[0], 1, r[1], 1), options: { isWholeLine: true, className: "qc-hunk-flash" } }] : [];
+    flash.current.mod?.set(deco(modLines));
+    flash.current.orig?.set(live.current.sideBySide || !modLines ? deco(origLines) : []);
+    window.clearTimeout(flashTimer.current);
+    flashTimer.current = window.setTimeout(() => {
+      flash.current.mod?.clear();
+      flash.current.orig?.clear();
+    }, FLASH_MS);
+  };
+
+  // Past the first or last change: which way the next press moves to another file.
+  const armed = useRef<"next" | "previous" | null>(null);
+  const [hint, setHint] = useState<string | null>(null);
+  const hintTimer = useRef<number | undefined>(undefined);
+  const disarm = () => {
+    armed.current = null;
+    window.clearTimeout(hintTimer.current);
+    setHint(null);
+  };
+
+  const goToDiff = (target: "next" | "previous", focus = false) => {
     const e = editor.current;
     if (!e) return;
     const list = anchors();
     const pos = e.getModifiedEditor().getPosition()?.lineNumber ?? 0;
     const found = target === "next" ? list.find((a) => a > pos) : [...list].reverse().find((a) => a < pos);
-    if (found !== undefined) return reveal(found);
-    pendingJump.current = target === "next" ? "first" : "last";
-    if (live.current.props.onNavigateFile?.(target)) return;
-    if (list.length > 0) reveal(target === "next" ? list[0] : list[list.length - 1]);
+    if (found !== undefined) {
+      disarm();
+      return reveal(found, focus);
+    }
+    const p = live.current.props;
+    const other = p.onNavigateFile ? (p.adjacentFile?.(target) ?? null) : null;
+    if (other !== null) {
+      if (armed.current !== target) {
+        armed.current = target;
+        setHint(
+          target === "next"
+            ? `This is the last change. Press ↓ or F7 again to go to the next file, ${other}`
+            : `This is the first change. Press ↑ or ⇧F7 again to go to the previous file, ${other}`,
+        );
+        window.clearTimeout(hintTimer.current);
+        hintTimer.current = window.setTimeout(disarm, HINT_MS);
+        if (focus || p.autoFocus) e.getModifiedEditor().focus();
+        return;
+      }
+      disarm();
+      pendingJump.current = target === "next" ? "first" : "last";
+      if (p.onNavigateFile!(target)) return;
+      pendingJump.current = "first";
+    }
+    if (list.length > 0) reveal(target === "next" ? list[0] : list[list.length - 1], focus);
   };
   const goRef = useRef(goToDiff);
   goRef.current = goToDiff;
 
   useImperativeHandle(ref, () => ({ goToDiff: (t) => goRef.current(t) }));
+
+  // A press counts as the second one only on the same file.
+  useEffect(() => disarm, [change?.path]);
+  useEffect(() => () => window.clearTimeout(flashTimer.current), []);
 
   // Create the editor once.
   useEffect(() => {
@@ -130,6 +216,7 @@ export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView(prop
     // Collections belong to this editor: effects can run twice (React
     // StrictMode), and a collection of a disposed editor draws nothing.
     decos.current = { mod: mod.createDecorationsCollection(), orig: orig.createDecorationsCollection() };
+    flash.current = { mod: mod.createDecorationsCollection(), orig: orig.createDecorationsCollection() };
 
     const findLine = (side: "+" | "-", line: number): [Hunk, number] | null => {
       for (const h of live.current.hunks?.hunks ?? []) {
@@ -232,11 +319,15 @@ export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView(prop
       });
       ed.addCommand(monaco.KeyCode.F7, () => goRef.current("next"));
       ed.addCommand(monaco.KeyMod.Shift | monaco.KeyCode.F7, () => goRef.current("previous"));
+      ed.addCommand(monaco.KeyMod.Alt | monaco.KeyCode.LeftArrow, () => live.current.props.onNavigateFile?.("previous"), "qcFileKeys");
+      ed.addCommand(monaco.KeyMod.Alt | monaco.KeyCode.RightArrow, () => live.current.props.onNavigateFile?.("next"), "qcFileKeys");
     }
+    fileKeys.current = [mod.createContextKey("qcFileKeys", false), orig.createContextKey("qcFileKeys", false)];
 
     return () => {
       subs.forEach((s) => s.dispose());
       decos.current = {};
+      flash.current = {};
       const model = e.getModel();
       e.dispose();
       model?.original.dispose();
@@ -244,6 +335,10 @@ export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView(prop
       editor.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    fileKeys.current.forEach((k) => k.set(!!props.fileKeys));
+  }, [props.fileKeys]);
 
   useEffect(() => {
     monaco.editor.setTheme(dark ? "vs-dark" : "vs");
@@ -288,12 +383,16 @@ export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView(prop
     const sameFile = prev?.modified.uri.path === `/${d.path}`;
     if (sameFile && prev && prev.original.getValue() === d.original && prev.modified.getValue() === d.modified) return;
     const stamp = Date.now();
+    // It was hidden while the file loaded: measure it again before revealing a line.
+    e.layout();
     e.setModel({
       original: monaco.editor.createModel(d.original, lang, monaco.Uri.from({ scheme: "head", path: `/${d.path}`, query: String(stamp) })),
       modified: monaco.editor.createModel(d.modified, lang, monaco.Uri.from({ scheme: "work", path: `/${d.path}`, query: String(stamp) })),
     });
     prev?.original.dispose();
     prev?.modified.dispose();
+    const focused = document.activeElement;
+    if (live.current.props.autoFocus && (!focused || focused === document.body || focused.contains(host.current))) e.getModifiedEditor().focus();
     if (!sameFile) {
       // Jump to the first (or, coming back with ⇧F7, the last) change once the diff is laid out.
       const where = pendingJump.current;
@@ -392,13 +491,20 @@ export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView(prop
   return (
     <section className="diff">
       <header className="diff-toolbar">
-        <button className="icon-btn" title="Previous change (⇧F7)" onClick={() => goToDiff("previous")} disabled={!showEditor}>
+        {/* Not disabled while a file loads: a disabled button drops the focus (and with it Esc). */}
+        <button className="icon-btn" title="Previous change (⇧F7)" onClick={() => goToDiff("previous", true)} disabled={!showEditor && !props.onNavigateFile}>
           <ArrowUp />
         </button>
-        <button className="icon-btn" title="Next change (F7)" onClick={() => goToDiff("next")} disabled={!showEditor}>
+        <button className="icon-btn" title="Next change (F7)" onClick={() => goToDiff("next", true)} disabled={!showEditor && !props.onNavigateFile}>
           <ArrowDown />
         </button>
         <span className="sep" />
+        {props.toolbarExtra && (
+          <>
+            {props.toolbarExtra}
+            <span className="sep" />
+          </>
+        )}
         <select value={sideBySide ? "side" : "unified"} onChange={(e) => setSideBySide(e.target.value === "side")} title="Viewer mode">
           <option value="side">Side-by-side</option>
           <option value="unified">Unified</option>
@@ -424,6 +530,11 @@ export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView(prop
       <div className="diff-body">
         <div ref={host} className="diff-editor" style={{ display: showEditor ? "block" : "none" }} />
         {!showEditor && <div className={`diff-placeholder ${load.kind === "error" ? "error" : ""}`}>{placeholder}</div>}
+        {hint && (
+          <div className="qc-diff-hint" role="status">
+            {hint}
+          </div>
+        )}
       </div>
     </section>
   );

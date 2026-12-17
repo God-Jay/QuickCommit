@@ -30,6 +30,8 @@ export const TargetIcon = ({ size = 14 }: P) => svg(size, <><circle cx="8" cy="8
 export const FolderTree = ({ size = 14 }: P) => svg(size, <><path d="M2 3.5h4l1.2 1.5H14v7.5H2z" /></>);
 export const ArrowUp = ({ size = 14 }: P) => svg(size, <><path d="M8 13V3" /><path d="M4 7l4-4 4 4" /></>);
 export const ArrowDown = ({ size = 14 }: P) => svg(size, <><path d="M8 3v10" /><path d="M4 9l4 4 4-4" /></>);
+export const ArrowLeft = ({ size = 14 }: P) => svg(size, <><path d="M13 8H3" /><path d="M7 4L3 8l4 4" /></>);
+export const ArrowRight = ({ size = 14 }: P) => svg(size, <><path d="M3 8h10" /><path d="M9 4l4 4-4 4" /></>);
 export const Folder = ({ size = 14 }: P) => svg(size, <path d="M1.8 4h4.2l1.3 1.5h6.9v7H1.8z" />);
 // A window with a title bar, unlike the Console's plain box.
 export const TerminalIcon = ({ size = 14 }: P) => svg(size, <><rect x="1.8" y="2.2" width="12.4" height="11.6" rx="1.6" /><path d="M1.8 5h12.4" /><path d="M4.5 7.6l2 1.6-2 1.6" /><path d="M8 11.2h3.5" /></>);

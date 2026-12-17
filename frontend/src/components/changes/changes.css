@@ -316,6 +316,62 @@
   position: relative;
 }
 
+/* ---- diff window of a changed file ---- */
+.qc-diff-window {
+  outline: none;
+}
+.qc-diff-window .diff {
+  flex: 1;
+  min-height: 0;
+  border-bottom-left-radius: 10px;
+  border-bottom-right-radius: 10px;
+}
+.qc-file-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+button.link.qc-file-nav-count {
+  height: 24px;
+  border-radius: 5px;
+  color: var(--accent);
+  white-space: nowrap;
+}
+button.link.qc-file-nav-count:hover:not(:disabled),
+button.link.qc-file-nav-count.active {
+  color: var(--accent);
+  background: var(--hover);
+  text-decoration: underline;
+}
+.qc-file-picker {
+  position: fixed;
+  z-index: 1000;
+  width: 460px;
+  max-width: calc(100vw - 16px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.25);
+}
+.qc-file-picker-list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.qc-file-picker-list .hf-row {
+  border-radius: 4px;
+}
+.qc-file-picker-list .hf-row.qc-current .hf-name {
+  font-weight: 600;
+}
+.qc-file-picker-empty {
+  padding: 6px 10px;
+}
+
 /* ---- shelf ---- */
 
 .qc-shelf {
@@ -389,4 +445,37 @@
 .qc-content-diff .diff-editor {
   position: absolute;
   inset: 0;
+}
+
+/* Where ↑/↓ (F7) just went. */
+.qc-hunk-flash {
+  animation: qc-hunk-flash 1.2s ease-out forwards;
+}
+@keyframes qc-hunk-flash {
+  0%,
+  40% {
+    background: rgba(53, 116, 240, 0.28);
+  }
+  100% {
+    background: transparent;
+  }
+}
+/* "Press again to go to the next file." */
+.qc-diff-hint {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  max-width: calc(100% - 40px);
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
 }

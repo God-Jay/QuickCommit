@@ -116,9 +116,9 @@ button.primary:hover:not(:disabled) {
   filter: brightness(1.08);
 }
 
+/* Trees show focus by their selected row's colour (.tree:focus .row.selected), as in GoLand. */
 button:focus-visible,
 select:focus-visible,
-.tree:focus-visible,
 textarea:focus {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
