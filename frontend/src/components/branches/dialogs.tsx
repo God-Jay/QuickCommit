@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BranchService } from "../../../bindings/quickcommit";
 import { loadBranches, type Branches } from "./common";
 import { confirm } from "../../ui/confirm";
@@ -6,6 +6,7 @@ import { Dialog, openDialog } from "../../ui/Dialog";
 import { notify, notifyError } from "../../ui/toast";
 import { checkout } from "./checkout";
 import { reportIntegrate } from "./common";
+import { ExistingTags } from "../../ui/ExistingTags";
 import { TagNameHint } from "../../ui/TagNameHint";
 import "./branches.css";
 
@@ -233,6 +234,7 @@ export function openNewTagDialog(root: string, commit?: string) {
 
 function NewTagDialog({ root, initialCommit, close }: { root: string; initialCommit: string; close: () => void }) {
   const [name, setName] = useState("");
+  const nameRef = useRef<HTMLInputElement>(null);
   const [commit, setCommit] = useState(initialCommit || "HEAD");
   const [message, setMessage] = useState("");
   const [force, setForce] = useState(false);
@@ -283,7 +285,7 @@ function NewTagDialog({ root, initialCommit, close }: { root: string; initialCom
     <Dialog
       title="Create New Tag"
       onClose={close}
-      width={460}
+      width={520}
       footer={
         <>
           <button onClick={close}>Cancel</button>
@@ -295,7 +297,7 @@ function NewTagDialog({ root, initialCommit, close }: { root: string; initialCom
     >
       <label className="field">
         <span>Tag name</span>
-        <input className="input" value={name} autoFocus spellCheck={false} onChange={(e) => setName(e.target.value)} />
+        <input ref={nameRef} className="input" value={name} autoFocus spellCheck={false} onChange={(e) => setName(e.target.value)} />
       </label>
       {error && <p className="error-text small">{error}</p>}
       {!error && <TagNameHint name={name} onFix={setName} />}
@@ -305,6 +307,7 @@ function NewTagDialog({ root, initialCommit, close }: { root: string; initialCom
           Tag '{name}' exists — replace it
         </label>
       )}
+      <ExistingTags root={root} name={name} onPick={setName} inputRef={nameRef} />
       <label className="field">
         <span>Commit</span>
         <input className="input" value={commit} spellCheck={false} onChange={(e) => setCommit(e.target.value)} />

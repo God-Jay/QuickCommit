@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { GitService, LogService } from "../../../bindings/quickcommit";
 import { RefKind, ResetMode, State, Status, type HistoryOutcome } from "../../../bindings/quickcommit/internal/git/models";
 import { hasAction, runAction } from "../../actions";
 import { confirm, prompt } from "../../ui/confirm";
 import type { MenuItem } from "../../ui/ContextMenu";
 import { Dialog, openDialog } from "../../ui/Dialog";
+import { ExistingTags } from "../../ui/ExistingTags";
 import { TagNameHint } from "../../ui/TagNameHint";
 import { notify, notifyError } from "../../ui/toast";
 import { WORKTREE } from "../RevisionDiff";
@@ -412,7 +413,7 @@ function NewBranchDialog({ hash, close }: { hash: string; close: (v?: { name: st
 }
 
 async function newTag(root: string, hash: string) {
-  const v = await openDialog<{ name: string; message: string }>((close) => <NewTagDialog hash={hash} close={close} />);
+  const v = await openDialog<{ name: string; message: string }>((close) => <NewTagDialog root={root} hash={hash} close={close} />);
   if (!v) return;
   await run("New tag failed", async () => {
     await LogService.CreateTag(root, v.name, hash, v.message);
@@ -420,8 +421,9 @@ async function newTag(root: string, hash: string) {
   });
 }
 
-function NewTagDialog({ hash, close }: { hash: string; close: (v?: { name: string; message: string }) => void }) {
+function NewTagDialog({ root, hash, close }: { root: string; hash: string; close: (v?: { name: string; message: string }) => void }) {
   const [name, setName] = useState("");
+  const nameRef = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState("");
   const bad = !name.trim() || /[\s~^:?*[\\]|\.\.|^-|\/$|\.lock$|@\{/.test(name.trim());
   return (
@@ -439,9 +441,10 @@ function NewTagDialog({ hash, close }: { hash: string; close: (v?: { name: strin
     >
       <label className="field">
         <span>Tag name</span>
-        <input className="input" value={name} autoFocus onChange={(e) => setName(e.target.value)} />
+        <input ref={nameRef} className="input" value={name} autoFocus spellCheck={false} onChange={(e) => setName(e.target.value)} />
       </label>
       <TagNameHint name={name} onFix={setName} />
+      <ExistingTags root={root} name={name} onPick={setName} inputRef={nameRef} />
       <label className="field">
         <span>Message (optional: makes an annotated tag)</span>
         <textarea className="input" rows={3} value={message} onChange={(e) => setMessage(e.target.value)} />

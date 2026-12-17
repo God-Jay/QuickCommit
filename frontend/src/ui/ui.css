@@ -335,3 +335,76 @@ textarea.input {
     transform: rotate(360deg);
   }
 }
+
+/* ---- existing tags, under a new tag's name ---- */
+.qc-tags {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.qc-tags-next {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 2px;
+}
+button.qc-tag-chip {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 11px;
+  font: 12px var(--mono);
+}
+button.qc-tag-chip.on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.qc-tags-list {
+  max-height: 156px;
+  overflow: auto;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--input-bg);
+}
+button.qc-tag-row {
+  width: 100%;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  text-align: left;
+  font-size: 12px;
+}
+button.qc-tag-row:hover:not(:disabled) {
+  background: var(--hover);
+}
+button.qc-tag-row.on {
+  background: var(--selected);
+}
+.qc-tag-name {
+  flex: none;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+}
+.qc-tag-subject {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.qc-tag-time {
+  flex: none;
+  white-space: nowrap;
+}
+.qc-tags-empty {
+  padding: 4px 6px;
+}
