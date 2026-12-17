@@ -1,15 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Events } from "@wailsio/runtime";
 import { ChangesShow } from "../../../bindings/events";
 import { WindowService, type ChangesSpec } from "../../../bindings/quickcommit";
 import { Status } from "../../../bindings/quickcommit/internal/git/models";
 import { hotkeyLabel } from "../../hotkeys";
-import { CollapseAll, DockWindow, ExpandAll, SeparateWindow } from "../../icons";
+import { ArrowDown, ArrowUp, CollapseAll, DockWindow, ExpandAll, SeparateWindow } from "../../icons";
 import { Dialog, openDialog } from "../../ui/Dialog";
 import { notifyError } from "../../ui/toast";
 import { errorMessage, usePersistentState, usePrefersDark } from "../../util";
-import { RevisionDiff } from "../RevisionDiff";
-import { COLLAPSE_ALL_KEY, EXPAND_ALL_KEY, FileTree, folderIds } from "./FileTree";
+import { RevisionDiff, type RevisionDiffHandle } from "../RevisionDiff";
+import type { Dir } from "../diffNav";
+import { COLLAPSE_ALL_KEY, EXPAND_ALL_KEY, FileTree, folderIds, folderIdsOf, treeOrder } from "./FileTree";
 import "./log.css";
 
 export type { ChangesSpec };
@@ -135,6 +136,29 @@ function Changes({
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [filesWidth, setFilesWidth] = usePersistentState("qc.changes.filesWidth", 300);
   const file = files.find((f) => f.path === path);
+  const diffRef = useRef<RevisionDiffHandle>(null);
+
+  // ↑/↓ past the first or last change go on to the file above or below in the tree.
+  const ordered = useMemo(() => treeOrder(files), [files]);
+  const adjacent = (dir: Dir) => ordered[ordered.findIndex((f) => f.path === path) + (dir === "next" ? 1 : -1)] ?? null;
+  const onNavigateFile = (dir: Dir) => {
+    const f = adjacent(dir);
+    if (!f) return false;
+    const up = folderIdsOf(f.path);
+    if (up.some((id) => collapsed.has(id))) setCollapsed(new Set([...collapsed].filter((id) => !up.includes(id))));
+    setPath(f.path);
+    return true;
+  };
+  const adjacentFile = (dir: Dir) => {
+    const f = adjacent(dir);
+    return f ? f.path.slice(f.path.lastIndexOf("/") + 1) : null;
+  };
+  // F7 while the focus is outside the editor (the editor handles it itself).
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key !== "F7" || e.altKey || e.metaKey || e.ctrlKey) return;
+    e.preventDefault();
+    diffRef.current?.goToDiff(e.shiftKey ? "previous" : "next");
+  };
 
   const resize = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -152,7 +176,7 @@ function Changes({
   };
 
   return (
-    <div className="lg-changes">
+    <div className="lg-changes" onKeyDown={onKeyDown}>
       <div className="lg-changes-files" style={{ width: filesWidth }}>
         <div className="toolbar">
           <span className="lg-pane-title">
@@ -178,6 +202,13 @@ function Changes({
       <div className="splitter" onMouseDown={resize} />
       <div className="lg-changes-diff">
         <div className="toolbar">
+          <button className="icon-btn" title="Previous change (⇧F7)" disabled={!file} onClick={() => diffRef.current?.goToDiff("previous", true)}>
+            <ArrowUp />
+          </button>
+          <button className="icon-btn" title="Next change (F7)" disabled={!file} onClick={() => diffRef.current?.goToDiff("next", true)}>
+            <ArrowDown />
+          </button>
+          <span className="sep" />
           <span className="lg-changes-path" title={file?.path}>
             {file ? (file.oldPath ? `${file.oldPath} → ${file.path}` : file.path) : "No file selected"}
           </span>
@@ -192,6 +223,10 @@ function Changes({
         </div>
         {file ? (
           <RevisionDiff
+            ref={diffRef}
+            navigable
+            onNavigateFile={onNavigateFile}
+            adjacentFile={adjacentFile}
             root={spec.root}
             path={file.path}
             oldPath={file.oldPath || undefined}

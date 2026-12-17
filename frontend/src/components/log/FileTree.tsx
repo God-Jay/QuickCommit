@@ -53,6 +53,20 @@ export function folderIds(files: CommitFileChange[]): string[] {
   return out;
 }
 
+/** The files in the order the tree shows them, folders expanded. */
+export function treeOrder(files: CommitFileChange[]): CommitFileChange[] {
+  const out: CommitFileChange[] = [];
+  const walk = (ns: TNode[]) => ns.forEach((n) => (n.file ? out.push(n.file) : walk(n.children)));
+  walk(build(files));
+  return out;
+}
+
+/** The folders a file is in, as ids of folderIds (so they can be expanded to show it). */
+export function folderIdsOf(path: string): string[] {
+  const parts = path.split("/");
+  return parts.slice(0, -1).map((_, i) => "d:" + parts.slice(0, i + 1).join("/"));
+}
+
 export const EXPAND_ALL_KEY = "mod+=";
 export const COLLAPSE_ALL_KEY = "mod+-";
 

@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { GitService } from "../../bindings/quickcommit";
 import type { FileContent } from "../../bindings/quickcommit/internal/git/models";
 import { languageFor, monaco } from "../monaco";
 import { errorMessage } from "../util";
+import { useChangeNavigation, type Dir } from "./diffNav";
 
 export const WORKTREE = "WORKTREE";
 
@@ -19,6 +20,19 @@ export interface RevisionDiffProps {
   dark: boolean;
   sideBySide?: boolean;
   ignoreWhitespace?: boolean;
+  /**
+   * Open each file at its first change, with F7/⇧F7 (and the handle's
+   * goToDiff) stepping through the changes. Read once, when created.
+   */
+  navigable?: boolean;
+  /** Past the first or last change: the previous or next file (see useChangeNavigation). */
+  onNavigateFile?: (dir: Dir) => boolean;
+  adjacentFile?: (dir: Dir) => string | null;
+}
+
+export interface RevisionDiffHandle {
+  /** With focus, the editor takes the focus (the toolbar's arrows). */
+  goToDiff(target: Dir, focus?: boolean): void;
 }
 
 /**
@@ -26,10 +40,18 @@ export interface RevisionDiffProps {
  * working tree). The building block for commit details, file history and
  * branch comparisons.
  */
-export function RevisionDiff({ root, path, oldPath, from, to, dark, sideBySide = true, ignoreWhitespace = false }: RevisionDiffProps) {
+export const RevisionDiff = forwardRef<RevisionDiffHandle, RevisionDiffProps>(function RevisionDiff(
+  { root, path, oldPath, from, to, dark, sideBySide = true, ignoreWhitespace = false, navigable = false, onNavigateFile, adjacentFile },
+  ref,
+) {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<monaco.editor.IStandaloneDiffEditor | null>(null);
   const [note, setNote] = useState<string | null>("Loading…");
+  const nav = useChangeNavigation(editor, { onNavigateFile, adjacentFile, sideBySide, anchors: note ? () => [] : undefined }, `${from}..${to}:${path}`);
+  const navRef = useRef(nav);
+  navRef.current = nav;
+  const navigableAtStart = useRef(navigable);
+  useImperativeHandle(ref, () => ({ goToDiff: (t, focus) => navRef.current.goToDiff(t, focus) }));
 
   useEffect(() => {
     if (!host.current) return;
@@ -46,6 +68,12 @@ export function RevisionDiff({ root, path, oldPath, from, to, dark, sideBySide =
       useInlineViewWhenSpaceIsLimited: false,
     });
     editor.current = e;
+    if (navigableAtStart.current) {
+      for (const ed of [e.getModifiedEditor(), e.getOriginalEditor()]) {
+        ed.addCommand(monaco.KeyCode.F7, () => navRef.current.goToDiff("next"));
+        ed.addCommand(monaco.KeyMod.Shift | monaco.KeyCode.F7, () => navRef.current.goToDiff("previous"));
+      }
+    }
     return () => {
       const m = e.getModel();
       e.dispose();
@@ -81,6 +109,7 @@ export function RevisionDiff({ root, path, oldPath, from, to, dark, sideBySide =
         prev?.original.dispose();
         prev?.modified.dispose();
         setNote(null);
+        if (navigableAtStart.current) navRef.current.revealOnLoad();
       })
       .catch((err) => !stale && setNote(errorMessage(err)));
     return () => {
@@ -92,6 +121,7 @@ export function RevisionDiff({ root, path, oldPath, from, to, dark, sideBySide =
     <div className="revision-diff">
       <div ref={host} className="diff-editor" style={{ display: note ? "none" : "block" }} />
       {note && <div className="diff-placeholder">{note}</div>}
+      {nav.hint}
     </div>
   );
-}
+});

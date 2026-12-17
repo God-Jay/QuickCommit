@@ -438,6 +438,39 @@ textarea:focus {
   color: var(--error-text);
 }
 
+/* Where ↑/↓ (F7) just went. */
+.qc-hunk-flash {
+  animation: qc-hunk-flash 1.2s ease-out forwards;
+}
+@keyframes qc-hunk-flash {
+  0%,
+  40% {
+    background: rgba(53, 116, 240, 0.28);
+  }
+  100% {
+    background: transparent;
+  }
+}
+/* "Press again to go to the next file." */
+.qc-diff-hint {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  max-width: calc(100% - 40px);
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
 /* ---- bottom ---- */
 
 .commit-error {

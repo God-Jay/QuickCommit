@@ -4,16 +4,13 @@ import type { Change, DiffContent, FileHunks, FileSelection, Hunk } from "../../
 import { languageFor, monaco } from "../monaco";
 import { ArrowDown, ArrowUp } from "../icons";
 import { errorMessage, usePersistentState } from "../util";
+import { useChangeNavigation, type ChangeSpan } from "./diffNav";
 import { hunkAnchor, hunkOldAnchor, hunkRange, hunkState, hunksSelection, lineIncluded, linesSelection, setHunk, setLines, type Inclusion } from "./changes/selection";
 import "./changes/changes.css";
 
 export interface DiffViewHandle {
   goToDiff(target: "next" | "previous"): void;
 }
-
-/** How long the "press again for the next file" hint stays (and the second press counts). */
-const HINT_MS = 4000;
-const FLASH_MS = 1200;
 
 interface Props {
   root: string;
@@ -86,9 +83,7 @@ export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView(prop
   live.current.hunks = load.kind === "ready" ? load.hunks : null;
   live.current.text = load.kind === "ready" && !load.diff.binary && !load.diff.tooLarge && !load.diff.submodule;
   live.current.sideBySide = sideBySide;
-  const pendingJump = useRef<"first" | "last">("first");
   const fileKeys = useRef<monaco.editor.IContextKey<boolean>[]>([]);
-  const flash = useRef<{ mod?: monaco.editor.IEditorDecorationsCollection; orig?: monaco.editor.IEditorDecorationsCollection }>({});
   const decos = useRef<{ mod?: monaco.editor.IEditorDecorationsCollection; orig?: monaco.editor.IEditorDecorationsCollection }>({});
 
   const anchors = (): number[] => {
@@ -101,94 +96,26 @@ export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView(prop
     return [...new Set(list)].sort((a, b) => a - b);
   };
 
-  /** Lines of the change at an anchor, on each side, for the flash. */
-  const changeLines = (line: number): { mod: [number, number] | null; orig: [number, number] | null } => {
+  /** The hunk at an anchor, for the flash. */
+  const changeAt = (line: number): ChangeSpan | undefined => {
     const h = live.current.hunks?.hunks?.find((x) => hunkAnchor(x) === line);
-    if (h) {
-      return {
-        mod: h.newLines > 0 ? [h.newStart, h.newStart + h.newLines - 1] : null,
-        orig: h.oldLines > 0 ? [h.oldStart, h.oldStart + h.oldLines - 1] : null,
-      };
-    }
-    const c = editor.current?.getLineChanges()?.find((x) => Math.max(1, x.modifiedStartLineNumber) === line);
-    if (!c) return { mod: [line, line], orig: null };
+    if (!h) return undefined;
     return {
-      mod: c.modifiedEndLineNumber > 0 ? [c.modifiedStartLineNumber, c.modifiedEndLineNumber] : null,
-      orig: c.originalEndLineNumber > 0 ? [c.originalStartLineNumber, c.originalEndLineNumber] : null,
+      mod: h.newLines > 0 ? [h.newStart, h.newStart + h.newLines - 1] : null,
+      orig: h.oldLines > 0 ? [h.oldStart, h.oldStart + h.oldLines - 1] : null,
     };
   };
 
-  const flashTimer = useRef<number | undefined>(undefined);
-  const reveal = (line: number, focus = false) => {
-    const e = editor.current;
-    const m = e?.getModifiedEditor();
-    if (!e || !m) return;
-    m.setPosition({ lineNumber: line, column: 1 });
-    m.revealLineInCenter(line);
-    if (focus || live.current.props.autoFocus) m.focus();
-    // Mark the change for a moment, so the eye finds where the caret went.
-    const { mod: modLines, orig: origLines } = changeLines(line);
-    const deco = (r: [number, number] | null): monaco.editor.IModelDeltaDecoration[] =>
-      r ? [{ range: new monaco.Range(r[0], 1, r[1], 1), options: { isWholeLine: true, className: "qc-hunk-flash" } }] : [];
-    flash.current.mod?.set(deco(modLines));
-    flash.current.orig?.set(live.current.sideBySide || !modLines ? deco(origLines) : []);
-    window.clearTimeout(flashTimer.current);
-    flashTimer.current = window.setTimeout(() => {
-      flash.current.mod?.clear();
-      flash.current.orig?.clear();
-    }, FLASH_MS);
-  };
-
-  // Past the first or last change: which way the next press moves to another file.
-  const armed = useRef<"next" | "previous" | null>(null);
-  const [hint, setHint] = useState<string | null>(null);
-  const hintTimer = useRef<number | undefined>(undefined);
-  const disarm = () => {
-    armed.current = null;
-    window.clearTimeout(hintTimer.current);
-    setHint(null);
-  };
-
-  const goToDiff = (target: "next" | "previous", focus = false) => {
-    const e = editor.current;
-    if (!e) return;
-    const list = anchors();
-    const pos = e.getModifiedEditor().getPosition()?.lineNumber ?? 0;
-    const found = target === "next" ? list.find((a) => a > pos) : [...list].reverse().find((a) => a < pos);
-    if (found !== undefined) {
-      disarm();
-      return reveal(found, focus);
-    }
-    const p = live.current.props;
-    const other = p.onNavigateFile ? (p.adjacentFile?.(target) ?? null) : null;
-    if (other !== null) {
-      if (armed.current !== target) {
-        armed.current = target;
-        setHint(
-          target === "next"
-            ? `This is the last change. Press ↓ or F7 again to go to the next file, ${other}`
-            : `This is the first change. Press ↑ or ⇧F7 again to go to the previous file, ${other}`,
-        );
-        window.clearTimeout(hintTimer.current);
-        hintTimer.current = window.setTimeout(disarm, HINT_MS);
-        if (focus || p.autoFocus) e.getModifiedEditor().focus();
-        return;
-      }
-      disarm();
-      pendingJump.current = target === "next" ? "first" : "last";
-      if (p.onNavigateFile!(target)) return;
-      pendingJump.current = "first";
-    }
-    if (list.length > 0) reveal(target === "next" ? list[0] : list[list.length - 1], focus);
-  };
+  const nav = useChangeNavigation(
+    editor,
+    { anchors, changeAt, onNavigateFile: props.onNavigateFile, adjacentFile: props.adjacentFile, focus: props.autoFocus, sideBySide },
+    change?.path,
+  );
+  const goToDiff = nav.goToDiff;
   const goRef = useRef(goToDiff);
   goRef.current = goToDiff;
 
   useImperativeHandle(ref, () => ({ goToDiff: (t) => goRef.current(t) }));
-
-  // A press counts as the second one only on the same file.
-  useEffect(() => disarm, [change?.path]);
-  useEffect(() => () => window.clearTimeout(flashTimer.current), []);
 
   // Create the editor once.
   useEffect(() => {
@@ -216,7 +143,6 @@ export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView(prop
     // Collections belong to this editor: effects can run twice (React
     // StrictMode), and a collection of a disposed editor draws nothing.
     decos.current = { mod: mod.createDecorationsCollection(), orig: orig.createDecorationsCollection() };
-    flash.current = { mod: mod.createDecorationsCollection(), orig: orig.createDecorationsCollection() };
 
     const findLine = (side: "+" | "-", line: number): [Hunk, number] | null => {
       for (const h of live.current.hunks?.hunks ?? []) {
@@ -327,7 +253,6 @@ export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView(prop
     return () => {
       subs.forEach((s) => s.dispose());
       decos.current = {};
-      flash.current = {};
       const model = e.getModel();
       e.dispose();
       model?.original.dispose();
@@ -393,17 +318,8 @@ export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView(prop
     prev?.modified.dispose();
     const focused = document.activeElement;
     if (live.current.props.autoFocus && (!focused || focused === document.body || focused.contains(host.current))) e.getModifiedEditor().focus();
-    if (!sameFile) {
-      // Jump to the first (or, coming back with ⇧F7, the last) change once the diff is laid out.
-      const where = pendingJump.current;
-      pendingJump.current = "first";
-      const sub = e.onDidUpdateDiff(() => {
-        sub.dispose();
-        const list = anchors();
-        if (list.length > 0) reveal(where === "first" ? list[0] : list[list.length - 1]);
-        else e.goToDiff("next");
-      });
-    }
+    // Jump to the first (or, coming back with ⇧F7, the last) change once the diff is laid out.
+    if (!sameFile) nav.revealOnLoad();
   }, [load]);
 
   // Checkboxes, rollback buttons and dimmed excluded lines.
@@ -530,11 +446,7 @@ export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView(prop
       <div className="diff-body">
         <div ref={host} className="diff-editor" style={{ display: showEditor ? "block" : "none" }} />
         {!showEditor && <div className={`diff-placeholder ${load.kind === "error" ? "error" : ""}`}>{placeholder}</div>}
-        {hint && (
-          <div className="qc-diff-hint" role="status">
-            {hint}
-          </div>
-        )}
+        {nav.hint}
       </div>
     </section>
   );
