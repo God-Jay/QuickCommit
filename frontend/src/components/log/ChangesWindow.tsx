@@ -149,7 +149,8 @@ function Changes({
   const prefersDark = usePrefersDark();
   const dark = darkProp ?? prefersDark;
   const files = spec.files ?? [];
-  const [path, setPath] = useState<string | null>(spec.initial || files[0]?.path || null);
+  // Without a file asked for, the first one the tree shows (folders come before files there, unlike in git's list).
+  const [path, setPath] = useState<string | null>(() => spec.initial || treeOrder(files)[0]?.path || null);
   const [sideBySide, setSideBySide] = useState(true);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [filesWidth, setFilesWidth] = usePersistentState("qc.changes.filesWidth", 300);
