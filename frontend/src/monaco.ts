@@ -15,6 +15,7 @@ import "monaco-editor/features/contextmenu/register";
 import "monaco-editor/features/wordHighlighter/register";
 import "monaco-editor/editor/common/standaloneStrings";
 import "monaco-editor/basic-languages/monaco.contribution";
+import "./monaco-json";
 import EditorWorker from "monaco-editor/editor/editor.worker?worker";
 
 self.MonacoEnvironment = {
