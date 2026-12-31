@@ -13,7 +13,7 @@ import { confirm } from "../ui/confirm";
 import { showContextMenu, type MenuItem } from "../ui/ContextMenu";
 import { notifyError } from "../ui/toast";
 import { errorMessage, isMac, usePersistentState } from "../util";
-import { refreshChanges, registerWorkspace, rollbackPaths, rollbackSelection, shelvePaths } from "./changes/actions";
+import { ignorePaths, refreshChanges, registerWorkspace, rollbackPaths, rollbackSelection, shelvePaths } from "./changes/actions";
 import { changelistDialog, moveDialog, showDiffDialog, showPatchDialog } from "./changes/dialogs";
 import { toFileSelection, type Inclusion, type PartialSel } from "./changes/selection";
 import { ShelfView } from "./changes/ShelfView";
@@ -551,16 +551,6 @@ export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted
     }
   };
 
-  const ignore = async (patterns: string[]) => {
-    const ok = await confirm({ title: "Ignore", message: "Add these entries to the .gitignore at the repository root?", details: patterns.map((p) => `/${p}`), confirmLabel: "Ignore" });
-    if (!ok) return;
-    try {
-      await ChangesService.Ignore(root, patterns);
-      refreshChanges(root);
-    } catch (err) {
-      notifyError("Ignore failed", err);
-    }
-  };
 
   const deleteFiles = async (list: Change[]) => {
     const present = list.filter((c) => c.status !== Status.StatusDeleted);
@@ -615,7 +605,13 @@ export function CommitWorkspace({ root, mode, active, dark, onClose, onCommitted
       !!change && { label: "Show Diff", shortcut: hotkeyLabel("mod+d"), onClick: () => openDiff(row) },
       { label: "Rollback…", shortcut: hotkeyLabel("alt+mod+z"), disabled: paths.length === 0, onClick: () => rollbackPaths(root, paths) },
       untracked.length > 0 && { label: "Add to VCS", onClick: () => addToVcs(untracked.map((c) => c.path)) },
-      untracked.length > 0 && { label: "Ignore…", onClick: () => ignore(ignorePatterns) },
+      untracked.length > 0 && {
+        label: "Add to .gitignore",
+        submenu: [
+          { label: ".gitignore", onClick: () => ignorePaths(root, ".gitignore", ignorePatterns) },
+          { label: ".git/info/exclude", onClick: () => ignorePaths(root, ".git/info/exclude", ignorePatterns) },
+        ],
+      },
       { label: "Delete…", danger: true, disabled: list.every((c) => c.status === Status.StatusDeleted), onClick: () => deleteFiles(list) },
       { separator: true },
       !!lists && { label: "Move to Another Changelist…", shortcut: "F6", disabled: paths.length === 0, onClick: () => moveToList(paths, fromList) },

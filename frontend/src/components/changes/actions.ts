@@ -39,6 +39,29 @@ export function refreshChanges(root: string) {
   for (const w of workspaces) if (w.root === root) w.refresh();
 }
 
+export type IgnoreFile = ".gitignore" | ".git/info/exclude";
+
+/** Asks, then adds the patterns (paths, folders ending in "/") to the root .gitignore or to .git/info/exclude. Resolves true when done. */
+export async function ignorePaths(root: string, file: IgnoreFile, patterns: string[]): Promise<boolean> {
+  if (patterns.length === 0) return false;
+  const ok = await confirm({
+    title: `Add to ${file}`,
+    message: file === ".gitignore" ? "Add these entries to the .gitignore at the repository root?" : "Add these entries to .git/info/exclude? They are ignored in this clone only.",
+    details: patterns.map((p) => `/${p}`),
+    confirmLabel: "Add",
+  });
+  if (!ok) return false;
+  try {
+    await (file === ".gitignore" ? ChangesService.Ignore(root, patterns) : ChangesService.Exclude(root, patterns));
+    return true;
+  } catch (err) {
+    notifyError(`Could not add to ${file}`, err);
+    return false;
+  } finally {
+    refreshChanges(root);
+  }
+}
+
 /** Asks, then rolls whole files back. Resolves true when done. */
 export async function rollbackPaths(root: string, paths: string[]): Promise<boolean> {
   try {

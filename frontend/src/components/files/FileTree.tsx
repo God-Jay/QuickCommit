@@ -7,9 +7,8 @@ import { allDirs, COLLAPSE_ALL_KEY, EXPAND_ALL_KEY, filesStore, loadFileList, op
 import { hotkeyLabel, matchHotkey } from "../../hotkeys";
 import { ChangesService } from "../../../bindings/quickcommit";
 import { Status } from "../../../bindings/quickcommit/internal/git/models";
-import { confirm } from "../../ui/confirm";
 import { notifyError } from "../../ui/toast";
-import { refreshChanges } from "../changes/actions";
+import { ignorePaths, refreshChanges, type IgnoreFile } from "../changes/actions";
 import { showDiffDialog } from "../changes/dialogs";
 import { showHistory } from "../history/store";
 import { isMac } from "../../util";
@@ -21,7 +20,6 @@ const NONE: string[] = [];
 const ADD_KEY = "alt+mod+a";
 const DIFF_KEY = "mod+d";
 const SELECT_ALL_KEY = "mod+a";
-type IgnoreFile = ".gitignore" | ".git/info/exclude";
 
 interface DirNode {
   name: string;
@@ -215,19 +213,7 @@ export function FileTree({ root, rootName, list, selected, selection, expanded, 
     }
   };
   const ignore = async (file: IgnoreFile, patterns: string[]) => {
-    const ok = await confirm({
-      title: `Add to ${file}`,
-      message: file === ".gitignore" ? "Add these entries to the .gitignore at the repository root?" : "Add these entries to .git/info/exclude? They are ignored in this clone only.",
-      details: patterns.map((p) => `/${p}`),
-      confirmLabel: "Add",
-    });
-    if (!ok) return;
-    try {
-      await (file === ".gitignore" ? ChangesService.Ignore(root, patterns) : ChangesService.Exclude(root, patterns));
-      changed();
-    } catch (err) {
-      notifyError(`Could not add to ${file}`, err);
-    }
+    if (await ignorePaths(root, file, patterns)) loadFileList(root).catch(() => undefined);
   };
   /** Unversioned files at or under any of the rows. */
   const untrackedOf = (targets: TreeRow[]): string[] => [...new Set(targets.flatMap(untrackedUnder))].sort(cmp);
