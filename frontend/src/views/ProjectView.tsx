@@ -5,11 +5,11 @@ import { BranchStatus } from "../components/BranchStatus";
 import { registerAction, runAction } from "../actions";
 import { projectBanners, projectBarItems, toolWindows, type ProjectContext, type ToolWindowDef } from "../extensions";
 import { hotkeyLabel, useHotkey } from "../hotkeys";
-import { ChevronDown, TerminalIcon } from "../icons";
+import { ChevronDown, Folder, TerminalIcon } from "../icons";
 import { TERMINAL_HOTKEY } from "../components/terminal";
 import { OpsStrip } from "../ui/OpsStrip";
 import { notifyError } from "../ui/toast";
-import { shortPath, STATE_LABEL } from "../format";
+import { STATE_LABEL } from "../format";
 import { usePersistentState } from "../util";
 
 interface Props {
@@ -99,11 +99,12 @@ export function ProjectView({ project, active, dark, barSlot }: Props) {
       {project.state && <span className="state-badge">{STATE_LABEL[project.state] ?? project.state} in progress</span>}
       <span className="spacer" />
       <button
-        className="project-path"
-        title={`${root}\nClick to open the folder`}
+        className="icon-btn"
+        title={`Open folder\n${root}`}
+        aria-label="Open folder"
         onClick={() => FilesService.OpenFolder(root).catch((err) => notifyError("Could not open the folder", err))}
       >
-        {shortPath(root)}
+        <Folder />
       </button>
       <button className="icon-btn" title={`Terminal (${hotkeyLabel(TERMINAL_HOTKEY)})\nA shell in ${root}`} aria-label="Terminal" onClick={() => runAction("terminal.show", root)}>
         <TerminalIcon />

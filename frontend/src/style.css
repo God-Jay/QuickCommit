@@ -680,20 +680,26 @@ button.link:hover:not(:disabled) {
 .title-bar input,
 .title-bar select,
 .title-bar a { --wails-draggable: no-drag; }
-.title-bar-slot { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; }
-/* Project tabs */
+/* When it gets tight the tabs give way first, then the branch name; the actions keep their size. */
+.title-bar-slot { flex: 1 1 auto; min-width: 0; height: 100%; display: flex; align-items: center; }
+/* Project tabs. They shrink down to their badges (the current one keeps some
+   of its name), and past nearly half the bar they scroll. --tabs is their number. */
 .title-tabs {
-  flex: 0 1 auto;
-  min-width: 0;
+  flex: 0 3 auto;
+  min-width: min(110px + 50px * var(--tabs), 45%);
   height: 100%;
   display: flex;
   align-items: center;
   gap: 2px;
-  overflow: hidden;
+  overflow: auto hidden;
+  scrollbar-width: none;
+  scroll-padding: 0 32px; /* clear of the buttons at the ends */
 }
+.title-tabs::-webkit-scrollbar { display: none; }
 .title-tab {
-  flex: 0 1 auto;
-  min-width: 0;
+  position: relative;
+  flex: 0 5 auto;
+  min-width: 48px; /* the badge, and the dot or the close button */
   max-width: 200px;
   height: 28px;
   display: inline-flex;
@@ -715,11 +721,17 @@ button.link:hover:not(:disabled) {
   color: var(--text);
   font-weight: 600;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+  flex-shrink: 1;
+  min-width: 100px;
 }
 .title-tab.active .title-tab-close:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .title-tab.home,
-.title-tab.add { flex: none; width: 28px; padding: 0; justify-content: center; }
-.title-tab-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.title-tab.add { position: sticky; z-index: 1; flex: none; width: 28px; min-width: 28px; padding: 0; justify-content: center; }
+.title-tab.home { left: 0; }
+.title-tab.add { right: 0; }
+.title-tab.home:not(.active, :hover),
+.title-tab.add:not(:hover) { background: var(--bg); } /* tabs scroll under them */
+.title-tab-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .title-tab-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--st-modified); }
 .title-tab-close {
   flex: none;
@@ -735,6 +747,10 @@ button.link:hover:not(:disabled) {
   color: var(--muted);
   opacity: 0;
 }
+/* On the other tabs it takes the dot's place under the pointer, so it needs no room of its own. */
+.title-tab:not(.active) { padding-right: 8px; }
+.title-tab:not(.active) .title-tab-close { position: absolute; right: 4px; background: var(--hover); }
+.title-tab:not(.active):hover .title-tab-dot { visibility: hidden; }
 .title-tab:hover .title-tab-close,
 .title-tab.active .title-tab-close { opacity: 1; }
 .title-tab-close:hover { background: var(--hover); color: var(--text); }
@@ -998,28 +1014,21 @@ button.link:hover:not(:disabled) {
   height: 100%;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
-
-button.project-path {
-  flex: 0 1 auto;
-  min-width: 0;
-  height: 24px;
-  padding: 0 6px;
-  border: none;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 12px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-button.project-path:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.project-bar > * { flex: none; }
+.project-bar > .spacer { flex: 1 1 0; }
 
 .branch-widget { position: relative; }
+.project-bar > .branch-widget { flex: 0 1 auto; min-width: 70px; }
+.project-bar .branch-name { max-width: 240px; }
+.project-bar .no-upstream { flex: none; white-space: nowrap; }
+/* With three projects open or in a narrow window its room goes to the names; the tooltip still says it. */
+.title-tabs:has(> div:nth-of-type(3)) + .title-bar-slot .no-upstream { display: none; }
+@media (max-width: 999px) { .project-bar .no-upstream { display: none; } }
 
 .branch-button {
+  max-width: 100%;
   height: 28px;
   display: inline-flex;
   align-items: center;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { Window } from "@wailsio/runtime";
 import { ProjectService } from "../../bindings/quickcommit";
 import { useOpenProjectEvent, useProjects } from "../api";
@@ -137,6 +137,15 @@ function ProjectTabs({
   };
   useHotkey("ctrl+tab", () => cycle(1));
   useHotkey("ctrl+shift+tab", () => cycle(-1));
+  // Past what fits, the tabs scroll: keep the current one in sight.
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const show = () => nav.current?.querySelector(".title-tab.active")?.scrollIntoView({ inline: "nearest", block: "nearest" });
+    show();
+    const resized = new ResizeObserver(show);
+    if (nav.current) resized.observe(nav.current);
+    return () => resized.disconnect();
+  }, [active, shown.length]);
   const more = (e: React.MouseEvent<HTMLButtonElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     showContextMenu({ clientX: r.left, clientY: r.bottom + 4 }, [
@@ -146,7 +155,7 @@ function ProjectTabs({
     ]);
   };
   return (
-    <nav className="title-tabs" role="tablist" aria-label="Projects">
+    <nav ref={nav} className="title-tabs" role="tablist" aria-label="Projects" style={{ "--tabs": shown.length } as CSSProperties}>
       <button role="tab" aria-selected={active === ""} className={`title-tab home ${active === "" ? "active" : ""}`} onClick={() => onSwitch("")} title="All Projects">
         <HomeIcon />
       </button>
