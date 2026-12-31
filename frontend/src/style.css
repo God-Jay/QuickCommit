@@ -843,9 +843,11 @@ button.link:hover:not(:disabled) {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
   gap: 14px;
+  position: relative; /* the cards' offsets are measured from here */
 }
 
 .card {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -861,6 +863,17 @@ button.link:hover:not(:disabled) {
 .card:hover { border-color: var(--muted); }
 .card:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 .card.broken { opacity: 0.75; }
+
+/* Dragging a card to reorder (useDragReorder.ts): lifted while it follows the
+   pointer, then settling into its place, still above the others. */
+.cards[data-dragging], .cards[data-dragging] * { cursor: grabbing; }
+.card { transition: scale 0.2s ease-out, box-shadow 0.2s ease-out; }
+.card[data-lifted] { z-index: 2; will-change: translate; }
+.card[data-lifted="up"] {
+  z-index: 3;
+  scale: 1.03;
+  box-shadow: 0 4px 10px rgb(0 0 0 / 0.12), 0 16px 40px rgb(0 0 0 / 0.26);
+}
 
 .card-header {
   display: flex;

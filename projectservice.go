@@ -66,7 +66,7 @@ func (s *ProjectService) ServiceShutdown() error {
 	return nil
 }
 
-// List summarizes every project, in the order they were added.
+// List summarizes every project, in the user's order.
 func (s *ProjectService) List(ctx context.Context) []ProjectSummary {
 	projects := s.core.store.List()
 	out := make([]ProjectSummary, len(projects))
@@ -187,6 +187,16 @@ func (s *ProjectService) Add(ctx context.Context, path string) (string, error) {
 // Remove forgets a project. Nothing on disk is changed.
 func (s *ProjectService) Remove(root string) error {
 	return s.core.RemoveProject(root)
+}
+
+// SetOrder sets the order the projects are listed in, on the home screen and
+// in the menu bar panel alike.
+func (s *ProjectService) SetOrder(roots []string) error {
+	if err := s.core.store.SetOrder(roots); err != nil {
+		return err
+	}
+	emit(EventProjectsChanged, "") // the menu bar panel reloads the list
+	return nil
 }
 
 // Tabs returns the tabs to restore.

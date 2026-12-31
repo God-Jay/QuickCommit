@@ -63,7 +63,7 @@ func Open(path string) (*Store, error) {
 	return s, nil
 }
 
-// List returns the projects in the order they were added.
+// List returns the projects in the user's order; new ones are added at the end.
 func (s *Store) List() []Project {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -101,6 +101,22 @@ func (s *Store) Remove(root string) error {
 	if s.st.ActiveTab == root {
 		s.st.ActiveTab = ""
 	}
+	return s.save()
+}
+
+// SetOrder puts the projects in the order of roots. Unknown roots are
+// ignored, and projects missing from roots (e.g. added meanwhile) keep their
+// relative order after the rest.
+func (s *Store) SetOrder(roots []string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	rank := func(p Project) int {
+		if i := slices.Index(roots, p.Root); i >= 0 {
+			return i
+		}
+		return len(roots)
+	}
+	slices.SortStableFunc(s.st.Projects, func(a, b Project) int { return rank(a) - rank(b) })
 	return s.save()
 }
 

@@ -36,6 +36,22 @@ func TestStore(t *testing.T) {
 		t.Fatalf("tabs = %v %q", open, active)
 	}
 
+	// Reorder: unknown roots are ignored, missing ones go last; it persists.
+	s.Add("/c", "c")
+	if err := s.SetOrder([]string{"/c", "/unknown", "/b"}); err != nil {
+		t.Fatal(err)
+	}
+	if s, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	var order []string
+	for _, p := range s.List() {
+		order = append(order, p.Root)
+	}
+	if !reflect.DeepEqual(order, []string{"/c", "/b", "/a"}) {
+		t.Fatalf("order = %v", order)
+	}
+
 	if err := s.Remove("/a"); err != nil {
 		t.Fatal(err)
 	}

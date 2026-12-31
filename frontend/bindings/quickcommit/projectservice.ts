@@ -37,7 +37,7 @@ export function Details(root: string): $CancellablePromise<$models.ProjectDetail
 }
 
 /**
- * List summarizes every project, in the order they were added.
+ * List summarizes every project, in the user's order.
  */
 export function List(): $CancellablePromise<$models.ProjectSummary[] | null> {
     return $Call.ByID(165469264);
@@ -48,6 +48,14 @@ export function List(): $CancellablePromise<$models.ProjectSummary[] | null> {
  */
 export function Remove(root: string): $CancellablePromise<void> {
     return $Call.ByID(3488627824, root);
+}
+
+/**
+ * SetOrder sets the order the projects are listed in, on the home screen and
+ * in the menu bar panel alike.
+ */
+export function SetOrder(roots: string[] | null): $CancellablePromise<void> {
+    return $Call.ByID(2991360608, roots);
 }
 
 /**

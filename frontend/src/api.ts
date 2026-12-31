@@ -23,15 +23,35 @@ export function useOpenProjectEvent(fn: (root: string) => void) {
 }
 
 /**
- * The project list with live summaries: reloaded when projects are added or
- * removed, and one card at a time when its repository changes.
+ * The project list with live summaries: reloaded when projects are added,
+ * removed or reordered, and one card at a time when its repository changes.
  */
 export function useProjects() {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
 
+  const latest = useRef(0);
+
   const reload = useCallback(async () => {
-    setProjects((await ProjectService.List()) ?? []);
+    const n = ++latest.current;
+    const list = (await ProjectService.List()) ?? [];
+    // A slower, older load must not bring back the list from before a change.
+    if (n === latest.current) setProjects(list);
   }, []);
+
+  /** Puts the projects in the order of roots, at once here and then everywhere. */
+  const reorder = useCallback(
+    async (roots: string[]) => {
+      latest.current++; // drop loads that started with the old order
+      setProjects((list) => list && [...list].sort((a, b) => roots.indexOf(a.root) - roots.indexOf(b.root)));
+      try {
+        await ProjectService.SetOrder(roots); // its ProjectsChanged event reloads every window
+      } catch (err) {
+        reload();
+        throw err;
+      }
+    },
+    [reload],
+  );
 
   useEffect(() => {
     reload();
@@ -51,5 +71,5 @@ export function useProjects() {
     };
   }, [reload]);
 
-  return { projects, reload };
+  return { projects, reload, reorder };
 }

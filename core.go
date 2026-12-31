@@ -18,7 +18,7 @@ import (
 // Events sent to the frontend.
 const (
 	EventRepoChanged     = "repo:changed"     // a repository's files or git state changed
-	EventProjectsChanged = "projects:changed" // a project was added or removed
+	EventProjectsChanged = "projects:changed" // a project was added or removed, or the list reordered
 	EventOpenProject     = "open-project"     // show this project's tab; Root "" is Home
 )
 

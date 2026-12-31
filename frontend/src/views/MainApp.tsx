@@ -17,7 +17,7 @@ import { ProjectView } from "./ProjectView";
  * active project's branch and actions, as in GoLand's main toolbar.
  */
 export function MainApp({ dark }: { dark: boolean }) {
-  const { projects, reload } = useProjects();
+  const { projects, reload, reorder } = useProjects();
   const [tabs, setTabs] = useState<string[]>([]);
   const [active, setActive] = useState(""); // "" is Home
   const [restored, setRestored] = useState(false);
@@ -80,7 +80,7 @@ export function MainApp({ dark }: { dark: boolean }) {
 
       <div className="tab-content">
         <div className="tab-panel" hidden={active !== ""}>
-          <Home projects={projects} onOpen={openTab} onReload={reload} />
+          <Home projects={projects} onOpen={openTab} onReload={reload} onReorder={reorder} />
         </div>
         {/* Project tabs stay mounted so switching keeps their state. */}
         {tabs.map((root) => {

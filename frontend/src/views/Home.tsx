@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ProjectService, WindowService, type ProjectSummary } from "../../bindings/quickcommit";
 import { BranchStatus } from "../components/BranchStatus";
 import { CloneButton } from "../components/remote";
+import { useDragReorder } from "../components/useDragReorder";
 import { relativeTime, shortPath, STATE_LABEL } from "../format";
 import { Close, Plus, Refresh } from "../icons";
 import { errorMessage } from "../util";
@@ -12,11 +13,19 @@ interface Props {
   projects: ProjectSummary[] | null;
   onOpen: (root: string) => void;
   onReload: () => void;
+  onReorder: (roots: string[]) => Promise<void>;
 }
 
-/** The home tab: one card per project, live. */
-export function Home({ projects, onOpen, onReload }: Props) {
+/** The home tab: one card per project, live. Dragging a card reorders them, here and in the menu bar panel. */
+export function Home({ projects, onOpen, onReload, onReorder }: Props) {
   const [error, setError] = useState<string | null>(null);
+  const { grid, onPointerDown } = useDragReorder(
+    (projects ?? []).map((p) => p.root),
+    (order) => {
+      setError(null);
+      onReorder(order).catch((err) => setError(errorMessage(err)));
+    },
+  );
 
   const add = async () => {
     setError(null);
@@ -54,7 +63,7 @@ export function Home({ projects, onOpen, onReload }: Props) {
           </button>
         </div>
       ) : (
-        <div className="cards">
+        <div className="cards" ref={grid} onPointerDown={onPointerDown}>
           {projects?.map((p) => (
             <ProjectCard key={p.root} project={p} onOpen={() => onOpen(p.root)} />
           ))}
@@ -69,7 +78,7 @@ function ProjectCard({ project: p, onOpen }: { project: ProjectSummary; onOpen: 
   const dirty = p.changes + p.untracked + p.conflicts > 0;
 
   return (
-    <article className={`card ${p.error ? "broken" : ""}`} onClick={onOpen} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && onOpen()}>
+    <article className={`card ${p.error ? "broken" : ""}`} data-root={p.root} onClick={onOpen} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && onOpen()}>
       <header className="card-header">
         <div className="card-title">
           <h2>{p.name}</h2>
