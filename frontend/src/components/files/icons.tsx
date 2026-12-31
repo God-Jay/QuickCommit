@@ -17,3 +17,7 @@ export const SubmoduleIcon = ({ size = 14 }: P) => svg(size, <><path d="M1.8 4h4
 export const DotFolderIcon = ({ size = 14 }: P) =>
   svg(size, <><path d="M1.8 4h4.2l1.3 1.5h6.9v7H1.8z" /><circle cx="8" cy="9.2" r=".9" fill="currentColor" stroke="none" /></>);
 export const SwapIcon = ({ size = 14 }: P) => svg(size, <><path d="M3 5.5h9.5" /><path d="M10 3l2.5 2.5L10 8" /><path d="M13 10.5H3.5" /><path d="M6 8l-2.5 2.5L6 13" /></>);
+/** Markdown views: the text, text and preview side by side, the preview. */
+export const TextViewIcon = ({ size = 14 }: P) => svg(size, <><path d="M3 4h10" /><path d="M3 7h10" /><path d="M3 10h10" /><path d="M3 13h6" /></>);
+export const SplitViewIcon = ({ size = 14 }: P) => svg(size, <><rect x="2" y="2.5" width="12" height="11" rx="1" /><path d="M8 2.5v11" /><path d="M4 6h2" /><path d="M4 9h2" /></>);
+export const PreviewIcon = ({ size = 14 }: P) => svg(size, <><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8z" /><circle cx="8" cy="8" r="2" /></>);

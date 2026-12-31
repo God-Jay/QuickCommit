@@ -58,6 +58,16 @@ func (s *FilesService) LineChanges(ctx context.Context, root, path string) ([]gi
 	return r.WorktreeLineChanges(ctx, path)
 }
 
+// Image returns an image of the repository at rev ("WORKTREE" for the file on
+// disk) as a data: URL, for images in the Markdown preview.
+func (s *FilesService) Image(ctx context.Context, root, rev, path string) (string, error) {
+	r, err := s.core.Repo(ctx, root)
+	if err != nil {
+		return "", err
+	}
+	return r.ImageAt(ctx, rev, path)
+}
+
 // Find searches the working tree (ripgrep when installed, else git grep).
 // Cancelling the call stops the search.
 func (s *FilesService) Find(ctx context.Context, root string, opts git.FindOptions) (*git.FindResult, error) {

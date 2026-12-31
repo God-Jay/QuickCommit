@@ -10,10 +10,29 @@ import { showHistory } from "../history/store";
 import { copyText, joinPath, openInTerminal, reveal, revealLabel, revLabel, terminalLabel } from "./dialogs";
 import { FileTree, inHiddenDotDir } from "./FileTree";
 import { FileViewer } from "./FileViewer";
-import { DotFolderIcon, LocateIcon, SearchIcon } from "./icons";
+import { DotFolderIcon, LocateIcon, PreviewIcon, SearchIcon, SplitViewIcon, TextViewIcon } from "./icons";
 import { openFindInFiles } from "./FindInFiles";
 import { openGoToFile } from "./QuickOpen";
-import { allDirs, closeViewerTabs, COLLAPSE_ALL_KEY, EXPAND_ALL_KEY, filesStore, getFileList, parentDirs, setAnnotate, setShowDotDirs, treeSelection, useFileList, useShowDotDirs, type FileList, type ViewerTab } from "./store";
+import {
+  allDirs,
+  closeViewerTabs,
+  COLLAPSE_ALL_KEY,
+  EXPAND_ALL_KEY,
+  filesStore,
+  getFileList,
+  isMarkdown,
+  markdownView,
+  parentDirs,
+  setAnnotate,
+  setMarkdownView,
+  setShowDotDirs,
+  treeSelection,
+  useFileList,
+  useShowDotDirs,
+  type FileList,
+  type MarkdownView,
+  type ViewerTab,
+} from "./store";
 import { runAction } from "../../actions";
 import "./actions";
 import "./files.css";
@@ -351,6 +370,34 @@ function Breadcrumb({ root, rootName, tab, onReveal }: { root: string; rootName:
       <button className="link small" onClick={() => setAnnotate(root, tab.key, !tab.annotate)}>
         {tab.annotate ? "Close Annotations" : "Annotate"}
       </button>
+      {isMarkdown(tab.path) && <MarkdownViews root={root} tab={tab} />}
     </div>
+  );
+}
+
+const MARKDOWN_VIEWS: { view: MarkdownView; label: string; icon: React.ReactNode }[] = [
+  { view: "text", label: "Text Only", icon: <TextViewIcon /> },
+  { view: "split", label: "Text and Preview", icon: <SplitViewIcon /> },
+  { view: "preview", label: "Preview Only", icon: <PreviewIcon /> },
+];
+
+/** Text, side by side, or preview: for Markdown files. */
+function MarkdownViews({ root, tab }: { root: string; tab: ViewerTab }) {
+  const current = markdownView(tab);
+  return (
+    <span className="hf-md-views" role="radiogroup" aria-label="Markdown view">
+      {MARKDOWN_VIEWS.map((v) => (
+        <button
+          key={v.view}
+          className={`icon-btn ${current === v.view ? "active" : ""}`}
+          role="radio"
+          aria-checked={current === v.view}
+          title={v.label}
+          onClick={() => setMarkdownView(root, tab.key, v.view)}
+        >
+          {v.icon}
+        </button>
+      ))}
+    </span>
   );
 }

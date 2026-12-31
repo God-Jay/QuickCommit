@@ -7,7 +7,7 @@ import { matchHotkey, useHotkey } from "../../hotkeys";
 import { languageFor, monaco } from "../../monaco";
 import { showContextMenu, type MenuItem } from "../../ui/ContextMenu";
 import { notifyError } from "../../ui/toast";
-import { errorMessage } from "../../util";
+import { errorMessage, usePersistentState } from "../../util";
 import { WORKTREE } from "../RevisionDiff";
 import { showHistory, showLineHistory } from "../history/store";
 import {
@@ -24,7 +24,9 @@ import {
   showCommit,
   terminalLabel,
 } from "./dialogs";
-import { openViewerTab, setAnnotate, viewerSelection, type ViewerTab } from "./store";
+import { MarkdownPreview } from "./MarkdownPreview";
+import { ScrollSync } from "./markdownSync";
+import { isMarkdown, markdownView, openViewerTab, setAnnotate, viewerSelection, type ViewerTab } from "./store";
 
 interface Props {
   root: string;
@@ -61,7 +63,8 @@ const MARKER_COLORS: Record<string, string> = { added: "#5fb865", modified: "#6f
 /**
  * The read-only file viewer: Monaco with syntax highlighting, change markers
  * against HEAD in the gutter (click one for the old text and Rollback), and
- * optional annotations (blame) in a gutter of its own.
+ * optional annotations (blame) in a gutter of its own. Markdown files can
+ * show their rendered preview instead of the text, or beside it.
  */
 export function FileViewer({ root, tab, dark, active, reveal: revealReq }: Props) {
   const host = useRef<HTMLDivElement>(null);
@@ -80,6 +83,9 @@ export function FileViewer({ root, tab, dark, active, reveal: revealReq }: Props
   const rev = tab.rev || WORKTREE;
   const isWorktree = rev === WORKTREE;
   const stateKey = `${root}\n${tab.key}`;
+  const markdown = isMarkdown(tab.path);
+  const view = markdown ? markdownView(tab) : "text";
+  const previewEl = useRef<HTMLDivElement>(null);
 
   // ---- editor ------------------------------------------------------------
 
@@ -94,6 +100,7 @@ export function FileViewer({ root, tab, dark, active, reveal: revealReq }: Props
       contextmenu: false,
       minimap: { enabled: false },
       scrollBeyondLastLine: false,
+      wordWrap: markdown ? "on" : "off",
       lineDecorationsWidth: 12,
       fontFamily: '"JetBrains Mono", "SF Mono", Menlo, Monaco, Consolas, monospace',
       fontSize: 13,
@@ -104,6 +111,8 @@ export function FileViewer({ root, tab, dark, active, reveal: revealReq }: Props
     });
     editorRef.current = e;
     const getSel = () => {
+      const ds = window.getSelection();
+      if (ds && !ds.isCollapsed && previewEl.current?.contains(ds.anchorNode)) return ds.toString();
       const sel = e.getSelection();
       return sel && !sel.isEmpty() ? (e.getModel()?.getValueInRange(sel) ?? "") : "";
     };
@@ -240,8 +249,9 @@ export function FileViewer({ root, tab, dark, active, reveal: revealReq }: Props
   const revealed = useRef(0);
   useEffect(() => {
     const e = editorRef.current;
-    if (!e || !revealReq || !content || revealed.current === revealReq.nonce) return;
+    if (!e || !revealReq || !content || view === "preview" || revealed.current === revealReq.nonce) return;
     revealed.current = revealReq.nonce;
+    if (sync.current) sync.current.driver = "editor"; // the preview follows the revealed line
     const line = Math.max(1, Math.min(revealReq.line, e.getModel()?.getLineCount() ?? 1));
     e.revealLineInCenter(line);
     e.setPosition({ lineNumber: line, column: 1 });
@@ -249,7 +259,7 @@ export function FileViewer({ root, tab, dark, active, reveal: revealReq }: Props
     const t = setTimeout(() => flash.current?.clear(), 1500);
     e.focus();
     return () => clearTimeout(t);
-  }, [revealReq?.nonce, content]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [revealReq?.nonce, content, view]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- shortcuts: F7 / ⇧F7 between changes ---------------------------------
 
@@ -323,11 +333,93 @@ export function FileViewer({ root, tab, dark, active, reveal: revealReq }: Props
             ? "File is too large to show"
             : null;
 
+  // ---- Markdown preview ------------------------------------------------------
+
+  const showPreview = markdown && view !== "text" && !note && !!content;
+  const split = showPreview && view === "split";
+  const [ratio, setRatio] = usePersistentState("qc.hf.markdownSplit", 0.5);
+  const sync = useRef<ScrollSync | null>(null);
+
+  useEffect(() => {
+    const e = editorRef.current;
+    const p = previewEl.current;
+    if (!showPreview || !e || !p) return;
+    const s = new ScrollSync(e, p);
+    sync.current = s;
+    // Only the preview shows: it drives, so the text is at the same place when shown again.
+    s.driver = view === "preview" ? "preview" : "editor";
+    const toEditor = () => view === "split" && (s.driver = "editor");
+    const toPreview = () => (s.driver = "preview");
+    const hostEl = host.current;
+    const opts = { capture: true, passive: true };
+    for (const ev of ["wheel", "pointerdown", "keydown"]) {
+      hostEl?.addEventListener(ev, toEditor, opts);
+      p.addEventListener(ev, toPreview, opts);
+    }
+    const onEditorScroll = e.onDidScrollChange(() => s.driver === "editor" && s.fromEditor());
+    const onPreviewScroll = () => s.driver === "preview" && s.fromPreview();
+    p.addEventListener("scroll", onPreviewScroll, { passive: true });
+    // Images loading, <details> opening, the panes resizing: blocks move.
+    const ro = new ResizeObserver(() => {
+      s.invalidate();
+      s.follow();
+    });
+    ro.observe(p);
+    if (p.firstElementChild) ro.observe(p.firstElementChild);
+    s.follow();
+    return () => {
+      for (const ev of ["wheel", "pointerdown", "keydown"]) {
+        hostEl?.removeEventListener(ev, toEditor, opts);
+        p.removeEventListener(ev, toPreview, opts);
+      }
+      onEditorScroll.dispose();
+      p.removeEventListener("scroll", onPreviewScroll);
+      ro.disconnect();
+      sync.current = null;
+    };
+  }, [showPreview, view]);
+
+  const startSplitResize = (ev: React.MouseEvent) => {
+    ev.preventDefault();
+    const left = host.current?.getBoundingClientRect().left ?? 0;
+    const right = previewEl.current?.getBoundingClientRect().right ?? left + 1;
+    const move = (m: MouseEvent) => setRatio(Math.max(0.15, Math.min(0.85, (m.clientX - left) / Math.max(1, right - left))));
+    const up = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      document.body.classList.remove("resizing");
+    };
+    document.body.classList.add("resizing");
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  };
+
+  const hideText = showPreview && view === "preview";
   return (
     <div className="hf-viewer">
       <div className="hf-viewer-body">
-        {blame && editorRef.current && !note && <BlameGutter root={root} tab={tab} blame={blame} editor={editorRef.current} tick={tick} />}
-        <div ref={host} className="hf-editor" style={{ display: note ? "none" : "block" }} />
+        {blame && editorRef.current && !note && !hideText && <BlameGutter root={root} tab={tab} blame={blame} editor={editorRef.current} tick={tick} />}
+        <div
+          ref={host}
+          className={`hf-editor ${hideText ? "hf-editor-hidden" : ""}`}
+          aria-hidden={hideText || undefined}
+          style={{ display: note ? "none" : "block", flex: split ? `${ratio} 1 0` : undefined }}
+        />
+        {split && <div className="splitter" onMouseDown={startSplitResize} />}
+        {showPreview && (
+          <MarkdownPreview
+            root={root}
+            rev={rev}
+            path={tab.path}
+            text={content.content}
+            scrollRef={previewEl}
+            style={split ? { flex: `${1 - ratio} 1 0` } : undefined}
+            onRendered={() => {
+              sync.current?.invalidate();
+              sync.current?.follow();
+            }}
+          />
+        )}
         {note && <div className="diff-placeholder">{note}</div>}
       </div>
       {popup && (

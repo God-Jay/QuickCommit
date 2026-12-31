@@ -224,6 +224,188 @@
   position: absolute;
   inset: 0;
 }
+/* Preview only: the text stays laid out underneath, so scroll sync and
+   switching back keep their place. */
+.hf-editor.hf-editor-hidden {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.hf-md-views {
+  display: inline-flex;
+  margin-left: 8px;
+  gap: 1px;
+}
+.hf-md-views .icon-btn {
+  height: 20px;
+  width: 22px;
+  border-radius: 3px;
+}
+/* ---- Markdown preview ---- */
+.md-preview {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  outline: none;
+  /* Whatever the file holds stays inside this pane. */
+  contain: paint;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: auto;
+}
+.md-body {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 16px 28px 48px;
+  font: 14px/1.6 var(--font);
+  color: var(--text);
+  overflow-wrap: break-word;
+}
+.md-body > :first-child {
+  margin-top: 0;
+}
+.md-body h1,
+.md-body h2,
+.md-body h3,
+.md-body h4,
+.md-body h5,
+.md-body h6 {
+  margin: 24px 0 12px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.md-body h1 {
+  font-size: 2em;
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--border);
+}
+.md-body h2 {
+  font-size: 1.5em;
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--border);
+}
+.md-body h3 {
+  font-size: 1.25em;
+}
+.md-body h4 {
+  font-size: 1em;
+}
+.md-body h5 {
+  font-size: 0.875em;
+}
+.md-body h6 {
+  font-size: 0.85em;
+  color: var(--muted);
+}
+.md-body p,
+.md-body blockquote,
+.md-body ul,
+.md-body ol,
+.md-body dl,
+.md-body table,
+.md-body pre,
+.md-body details {
+  margin: 0 0 16px;
+}
+.md-body a {
+  color: var(--accent);
+  text-decoration: none;
+  cursor: pointer;
+}
+.md-body a:hover {
+  text-decoration: underline;
+}
+.md-body ul,
+.md-body ol {
+  padding-left: 2em;
+}
+.md-body li + li {
+  margin-top: 0.25em;
+}
+.md-body li > ul,
+.md-body li > ol {
+  margin: 0.25em 0 0;
+}
+.md-body .contains-task-list {
+  list-style: none;
+  padding-left: 1.4em;
+}
+.md-body .task-list-item input {
+  margin: 0 0.4em 0 -1.4em;
+  vertical-align: middle;
+}
+.md-body blockquote {
+  padding: 0 1em;
+  color: var(--muted);
+  border-left: 4px solid var(--border);
+}
+.md-body hr {
+  height: 3px;
+  margin: 24px 0;
+  border: 0;
+  background: var(--border);
+}
+.md-body code {
+  padding: 0.15em 0.4em;
+  border-radius: 4px;
+  font: 85% var(--mono);
+  background: var(--hover);
+}
+.md-body pre {
+  padding: 12px 16px;
+  overflow: auto;
+  border-radius: 6px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  line-height: 1.45;
+}
+.md-body pre code {
+  padding: 0;
+  font-size: 12.5px;
+  background: transparent;
+  white-space: pre;
+}
+.md-body table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow: auto;
+  border-collapse: collapse;
+}
+.md-body th,
+.md-body td {
+  padding: 6px 13px;
+  border: 1px solid var(--border);
+}
+.md-body th {
+  font-weight: 600;
+}
+.md-body tr:nth-child(2n) {
+  background: var(--bg);
+}
+.md-body img {
+  max-width: 100%;
+  box-sizing: content-box;
+}
+.md-body img.md-broken {
+  display: inline-block;
+  min-width: 16px;
+  min-height: 16px;
+  outline: 1px dashed var(--border);
+}
+.md-body summary {
+  cursor: pointer;
+}
+.md-body kbd {
+  padding: 2px 5px;
+  font: 11px var(--mono);
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--bg);
+}
 
 .hf-gutter {
   margin-left: 3px;

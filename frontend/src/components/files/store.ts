@@ -17,6 +17,44 @@ export interface ViewerTab {
   /** A revision to show instead of the file on disk (Annotate Previous Revision). */
   rev?: string;
   annotate: boolean;
+  /** Markdown files: text, preview, or both side by side (the last view chosen when it opened). */
+  view?: MarkdownView;
+}
+
+export type MarkdownView = "text" | "split" | "preview";
+
+export function isMarkdown(path: string) {
+  return /\.(md|markdown|mdown|mkd|mkdn)$/i.test(path);
+}
+
+// ---- Markdown view ----------------------------------------------------------
+const MD_VIEW_KEY = "qc.hf.markdownView";
+const mdView = createStore<MarkdownView>(
+  (() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(MD_VIEW_KEY) ?? '"split"');
+      return v === "text" || v === "preview" ? v : "split";
+    } catch {
+      return "split";
+    }
+  })(),
+);
+
+/** The view of a Markdown tab: its own, set when it opened. */
+export function markdownView(tab: ViewerTab): MarkdownView {
+  return tab.view ?? mdView.get();
+}
+
+/** Sets a tab's Markdown view; with remember, Markdown files opened later start with it too. */
+export function setMarkdownView(root: string, key: string, view: MarkdownView, remember = true) {
+  filesStore(root).set((s) => ({ ...s, tabs: s.tabs.map((t) => (t.key === key ? { ...t, view } : t)) }));
+  if (!remember) return;
+  mdView.set(view);
+  try {
+    localStorage.setItem(MD_VIEW_KEY, JSON.stringify(view));
+  } catch {
+    // storage unavailable: keep it for this session
+  }
 }
 
 export interface FilesState {
@@ -73,9 +111,11 @@ export function openViewerTab(root: string, path: string, o: OpenOptions = {}) {
   const key = tabKey(path, o.rev);
   filesStore(root).set((s) => {
     const existing = s.tabs.find((t) => t.key === key);
+    // A line to reveal or annotations need the text: a Markdown preview alone gets the text beside it.
+    const needText = !!o.line || !!o.annotate;
     const tabs = existing
-      ? s.tabs.map((t) => (t.key === key && o.annotate ? { ...t, annotate: true } : t))
-      : [...s.tabs, { key, path, rev: o.rev, annotate: !!o.annotate }];
+      ? s.tabs.map((t) => (t.key === key ? withText({ ...t, annotate: t.annotate || !!o.annotate }, needText) : t))
+      : [...s.tabs, withText({ key, path, rev: o.rev, annotate: !!o.annotate, view: isMarkdown(path) ? mdView.get() : undefined }, needText)];
     const expanded = new Set(s.expanded);
     if (!o.rev) for (const d of parentDirs(path)) expanded.add(d);
     return {
@@ -113,7 +153,11 @@ export function closeViewerTabs(root: string, keys: string[]) {
 }
 
 export function setAnnotate(root: string, key: string, on: boolean) {
-  filesStore(root).set((s) => ({ ...s, tabs: s.tabs.map((t) => (t.key === key ? { ...t, annotate: on } : t)) }));
+  filesStore(root).set((s) => ({ ...s, tabs: s.tabs.map((t) => (t.key === key ? withText({ ...t, annotate: on }, on) : t)) }));
+}
+
+function withText(t: ViewerTab, needText: boolean): ViewerTab {
+  return needText && t.view === "preview" ? { ...t, view: "split" } : t;
 }
 
 /** "a/b/c.txt" → ["", "a", "a/b"]. */
