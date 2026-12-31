@@ -50,6 +50,39 @@ func TestListProjectFiles(t *testing.T) {
 	}
 }
 
+func TestListProjectFilesAddedThenDeleted(t *testing.T) {
+	r := newRepo(t)
+	write(t, r, "a.txt", "a\n")
+	write(t, r, "old.txt", "o\n")
+	hfCommit(t, r, "init")
+	write(t, r, "new.txt", "n\n")
+	write(t, r, "kept.txt", "k\n")
+	sh(t, r.Root, "git", "add", "new.txt", "kept.txt")
+	sh(t, r.Root, "git", "mv", "old.txt", "moved.txt")
+	os.Remove(filepath.Join(r.Root, "new.txt"))   // added, then deleted: gone
+	os.Remove(filepath.Join(r.Root, "moved.txt")) // renamed, then deleted: the new path is gone too
+	os.Remove(filepath.Join(r.Root, "a.txt"))     // deleted but in HEAD: still listed
+	pf, err := r.ListProjectFiles(ctx, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"a.txt", "kept.txt"}; !reflect.DeepEqual(pf.Files, want) {
+		t.Fatalf("files = %q, want %q", pf.Files, want)
+	}
+
+	unborn := newRepo(t)
+	write(t, unborn, "x.txt", "x\n")
+	write(t, unborn, "y.txt", "y\n")
+	sh(t, unborn.Root, "git", "add", "x.txt", "y.txt")
+	os.Remove(filepath.Join(unborn.Root, "x.txt"))
+	if pf, err = unborn.ListProjectFiles(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"y.txt"}; !reflect.DeepEqual(pf.Files, want) {
+		t.Fatalf("without commits: files = %q, want %q", pf.Files, want)
+	}
+}
+
 func TestListProjectFilesIgnoredDotDirs(t *testing.T) {
 	r := newRepo(t)
 	write(t, r, ".gitignore", ".idea/\n.cache\nbuild/\n*.log\n")

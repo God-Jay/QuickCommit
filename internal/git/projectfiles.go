@@ -45,13 +45,17 @@ func (r *Repo) ListProjectFiles(ctx context.Context, ignoredDotDirs bool) (*Proj
 	if err != nil {
 		return nil, err
 	}
+	gone, err := r.addedThenDeleted(ctx)
+	if err != nil {
+		return nil, err
+	}
 	pf := &ProjectFiles{Files: []string{}, Submodules: []string{}, IgnoredDirs: []string{}, TrackedDotDirs: []string{}}
 	seen := map[string]bool{}
 	dotDirs := map[string]bool{}
 	for _, entry := range bytes.Split(tracked, []byte{0}) {
 		// <mode> <object> <stage>\t<path>
 		meta, path, ok := strings.Cut(string(entry), "\t")
-		if !ok || path == "" || seen[path] {
+		if !ok || path == "" || seen[path] || gone[path] {
 			continue
 		}
 		seen[path] = true
@@ -107,6 +111,43 @@ func (r *Repo) ListProjectFiles(ctx context.Context, ignoredDotDirs bool) (*Proj
 	sort.Strings(pf.Files)
 	sort.Strings(pf.Submodules)
 	return pf, nil
+}
+
+// addedThenDeleted returns the index entries that are gone from disk and
+// not in HEAD (added to the index, then deleted): nothing of them is left
+// to show, as Status leaves them out of the changes. Deleted files that are
+// in HEAD stay listed, shown as deleted.
+func (r *Repo) addedThenDeleted(ctx context.Context) (map[string]bool, error) {
+	deleted, err := r.Git(ctx, "ls-files", "-z", "--deleted")
+	if err != nil {
+		return nil, err
+	}
+	gone := map[string]bool{}
+	for _, entry := range bytes.Split(deleted, []byte{0}) {
+		if len(entry) > 0 {
+			gone[string(entry)] = true
+		}
+	}
+	if len(gone) == 0 || !r.HasHead(ctx) {
+		return gone, nil // without commits every index entry is an addition
+	}
+	// Index entries not in HEAD (renames are off: a rename's new path is an addition).
+	added, err := r.Git(ctx, "diff-index", "-z", "--cached", "--name-only", "--no-renames", "--diff-filter=AC", "HEAD")
+	if err != nil {
+		return nil, err
+	}
+	isAdded := map[string]bool{}
+	for _, entry := range bytes.Split(added, []byte{0}) {
+		if len(entry) > 0 {
+			isAdded[string(entry)] = true
+		}
+	}
+	for path := range gone {
+		if !isAdded[path] {
+			delete(gone, path)
+		}
+	}
+	return gone, nil
 }
 
 // addIgnoredDotDirs finds the topmost ignored directories named ".…" and
