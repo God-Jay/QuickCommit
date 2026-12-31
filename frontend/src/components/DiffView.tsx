@@ -1,12 +1,15 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from "react";
 import { ChangesService } from "../../bindings/quickcommit";
-import type { Change, DiffContent, FileHunks, FileSelection, Hunk } from "../../bindings/quickcommit/internal/git/models";
+import { Status, type Change, type DiffContent, type FileHunks, type FileSelection, type Hunk } from "../../bindings/quickcommit/internal/git/models";
 import { languageFor, monaco } from "../monaco";
 import { ArrowDown, ArrowUp } from "../icons";
 import { errorMessage, usePersistentState } from "../util";
 import { useChangeNavigation, type ChangeSpan } from "./diffNav";
 import { hunkAnchor, hunkOldAnchor, hunkRange, hunkState, hunksSelection, lineIncluded, linesSelection, setHunk, setLines, type Inclusion } from "./changes/selection";
 import "./changes/changes.css";
+import { isBinaryMedia } from "./files/media";
+import { MediaDiff } from "./files/MediaViewer";
+import { WORKTREE } from "./RevisionDiff";
 
 export interface DiffViewHandle {
   goToDiff(target: "next" | "previous"): void;
@@ -81,7 +84,7 @@ export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView(prop
   const live = useRef({ props, hunks: null as FileHunks | null, text: false, sideBySide: true });
   live.current.props = props;
   live.current.hunks = load.kind === "ready" ? load.hunks : null;
-  live.current.text = load.kind === "ready" && !load.diff.binary && !load.diff.tooLarge && !load.diff.submodule;
+  live.current.text = load.kind === "ready" && !load.diff.binary && !load.diff.tooLarge && !load.diff.submodule && !isBinaryMedia(load.diff.path);
   live.current.sideBySide = sideBySide;
   const fileKeys = useRef<monaco.editor.IContextKey<boolean>[]>([]);
   const decos = useRef<{ mod?: monaco.editor.IEditorDecorationsCollection; orig?: monaco.editor.IEditorDecorationsCollection }>({});
@@ -302,7 +305,7 @@ export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView(prop
     const e = editor.current;
     if (!e || load.kind !== "ready") return;
     const d = load.diff;
-    if (d.binary || d.tooLarge || d.submodule) return;
+    if (d.binary || d.tooLarge || d.submodule || isBinaryMedia(d.path)) return;
     const prev = e.getModel();
     const lang = languageFor(d.path);
     const sameFile = prev?.modified.uri.path === `/${d.path}`;
@@ -388,7 +391,9 @@ export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView(prop
     origDecos.set(origList);
   }, [load, inclusion, props.onInclusionChange, props.onRollback, sideBySide]);
 
-  const showEditor = load.kind === "ready" && !load.diff.binary && !load.diff.tooLarge && !load.diff.submodule;
+  // Images, PDFs, audio, video: both versions side by side instead of text.
+  const media = load.kind === "ready" && !load.diff.submodule && isBinaryMedia(load.diff.path) && change?.path === load.diff.path ? change : null;
+  const showEditor = load.kind === "ready" && !load.diff.binary && !load.diff.tooLarge && !load.diff.submodule && !media;
   let placeholder = "";
   if (load.kind === "empty") placeholder = "Select a file to see its changes";
   else if (load.kind === "loading") placeholder = "Loading…";
@@ -445,7 +450,17 @@ export const DiffView = forwardRef<DiffViewHandle, Props>(function DiffView(prop
       </header>
       <div className="diff-body">
         <div ref={host} className="diff-editor" style={{ display: showEditor ? "block" : "none" }} />
-        {!showEditor && <div className={`diff-placeholder ${load.kind === "error" ? "error" : ""}`}>{placeholder}</div>}
+        {media ? (
+          <MediaDiff
+            key={media.path}
+            root={root}
+            version={version}
+            left={media.status === Status.StatusAdded || media.status === Status.StatusUntracked ? "New file: nothing at HEAD" : { rev: "HEAD", path: media.origPath || media.path }}
+            right={media.status === Status.StatusDeleted ? "Deleted from disk" : { rev: WORKTREE, path: media.path }}
+          />
+        ) : (
+          !showEditor && <div className={`diff-placeholder ${load.kind === "error" ? "error" : ""}`}>{placeholder}</div>
+        )}
         {nav.hint}
       </div>
     </section>

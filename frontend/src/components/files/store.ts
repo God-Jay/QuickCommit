@@ -17,19 +17,24 @@ export interface ViewerTab {
   /** A revision to show instead of the file on disk (Annotate Previous Revision). */
   rev?: string;
   annotate: boolean;
-  /** Markdown files: text, preview, or both side by side (the last view chosen when it opened). */
-  view?: MarkdownView;
+  /** Files with a preview (hasPreview): text, preview, or both side by side (the last view chosen when it opened). */
+  view?: ViewMode;
 }
 
-export type MarkdownView = "text" | "split" | "preview";
+export type ViewMode = "text" | "split" | "preview";
 
 export function isMarkdown(path: string) {
   return /\.(md|markdown|mdown|mkd|mkdn)$/i.test(path);
 }
 
-// ---- Markdown view ----------------------------------------------------------
+/** Text files that also render: Markdown and SVG. */
+export function hasPreview(path: string) {
+  return isMarkdown(path) || /\.svg$/i.test(path);
+}
+
+// ---- text, preview or both ----------------------------------------------------
 const MD_VIEW_KEY = "qc.hf.markdownView";
-const mdView = createStore<MarkdownView>(
+const mdView = createStore<ViewMode>(
   (() => {
     try {
       const v = JSON.parse(localStorage.getItem(MD_VIEW_KEY) ?? '"split"');
@@ -40,13 +45,13 @@ const mdView = createStore<MarkdownView>(
   })(),
 );
 
-/** The view of a Markdown tab: its own, set when it opened. */
-export function markdownView(tab: ViewerTab): MarkdownView {
+/** The view of a tab with a preview: its own, set when it opened. */
+export function viewMode(tab: ViewerTab): ViewMode {
   return tab.view ?? mdView.get();
 }
 
-/** Sets a tab's Markdown view; with remember, Markdown files opened later start with it too. */
-export function setMarkdownView(root: string, key: string, view: MarkdownView, remember = true) {
+/** Sets a tab's view; with remember, files with a preview opened later start with it too. */
+export function setViewMode(root: string, key: string, view: ViewMode, remember = true) {
   filesStore(root).set((s) => ({ ...s, tabs: s.tabs.map((t) => (t.key === key ? { ...t, view } : t)) }));
   if (!remember) return;
   mdView.set(view);
@@ -111,11 +116,11 @@ export function openViewerTab(root: string, path: string, o: OpenOptions = {}) {
   const key = tabKey(path, o.rev);
   filesStore(root).set((s) => {
     const existing = s.tabs.find((t) => t.key === key);
-    // A line to reveal or annotations need the text: a Markdown preview alone gets the text beside it.
+    // A line to reveal or annotations need the text: a preview alone gets the text beside it.
     const needText = !!o.line || !!o.annotate;
     const tabs = existing
       ? s.tabs.map((t) => (t.key === key ? withText({ ...t, annotate: t.annotate || !!o.annotate }, needText) : t))
-      : [...s.tabs, withText({ key, path, rev: o.rev, annotate: !!o.annotate, view: isMarkdown(path) ? mdView.get() : undefined }, needText)];
+      : [...s.tabs, withText({ key, path, rev: o.rev, annotate: !!o.annotate, view: hasPreview(path) ? mdView.get() : undefined }, needText)];
     const expanded = new Set(s.expanded);
     if (!o.rev) for (const d of parentDirs(path)) expanded.add(d);
     return {

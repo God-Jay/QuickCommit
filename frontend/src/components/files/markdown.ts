@@ -41,9 +41,9 @@ function uniqueSlug(text: string, used: Map<string, number>) {
 }
 
 const purify = DOMPurify(window);
-// Relative image sources are files of the repository: keep them out of src so
-// the webview doesn't fetch them from the app's own server, and let the
-// preview load them (see MarkdownPreview).
+// Relative image sources are files of the repository: keep them out of src
+// (they would resolve against the app's own pages) and let the preview point
+// them at the file (see MarkdownPreview).
 purify.addHook("afterSanitizeAttributes", (node) => {
   if (!(node instanceof Element)) return;
   if (node.tagName === "IMG") {

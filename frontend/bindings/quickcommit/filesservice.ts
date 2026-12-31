@@ -48,14 +48,6 @@ export function Find(root: string, opts: git$0.FindOptions): $CancellablePromise
 }
 
 /**
- * Image returns an image of the repository at rev ("WORKTREE" for the file on
- * disk) as a data: URL, for images in the Markdown preview.
- */
-export function Image(root: string, rev: string, path: string): $CancellablePromise<string> {
-    return $Call.ByID(1400758515, root, rev, path);
-}
-
-/**
  * IsDirectory reports whether path is a directory (on disk, or at HEAD when deleted).
  */
 export function IsDirectory(root: string, path: string): $CancellablePromise<boolean> {

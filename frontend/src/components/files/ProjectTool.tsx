@@ -10,6 +10,8 @@ import { showHistory } from "../history/store";
 import { copyText, joinPath, openInTerminal, reveal, revealLabel, revLabel, terminalLabel } from "./dialogs";
 import { FileTree, inHiddenDotDir } from "./FileTree";
 import { FileViewer } from "./FileViewer";
+import { isBinaryMedia } from "./media";
+import { MediaViewer } from "./MediaViewer";
 import { DotFolderIcon, LocateIcon, PreviewIcon, SearchIcon, SplitViewIcon, TextViewIcon } from "./icons";
 import { openFindInFiles } from "./FindInFiles";
 import { openGoToFile } from "./QuickOpen";
@@ -20,17 +22,17 @@ import {
   EXPAND_ALL_KEY,
   filesStore,
   getFileList,
-  isMarkdown,
-  markdownView,
+  hasPreview,
   parentDirs,
   setAnnotate,
-  setMarkdownView,
+  setViewMode,
   setShowDotDirs,
   treeSelection,
   useFileList,
   useShowDotDirs,
+  viewMode,
   type FileList,
-  type MarkdownView,
+  type ViewMode,
   type ViewerTab,
 } from "./store";
 import { runAction } from "../../actions";
@@ -224,7 +226,8 @@ function EditorArea({ root, rootName, active, dark, onReveal, onShowTree }: Edit
         <>
           <EditorTabs root={root} tabs={state.tabs} active={state.active} />
           {activeTab && <Breadcrumb root={root} rootName={rootName} tab={activeTab} onReveal={onReveal} />}
-          {activeTab && (
+          {activeTab && isBinaryMedia(activeTab.path) && <MediaViewer key={activeTab.key} root={root} tab={activeTab} />}
+          {activeTab && !isBinaryMedia(activeTab.path) && (
             <FileViewer
               key={activeTab.key}
               root={root}
@@ -299,7 +302,7 @@ function EditorTabs({ root, tabs, active }: { root: string; tabs: ViewerTab[]; a
       { label: "Close Other Tabs", disabled: tabs.length < 2, onClick: () => closeViewerTabs(root, tabs.filter((x) => x.key !== t.key).map((x) => x.key)) },
       { label: "Close All Tabs", onClick: () => closeViewerTabs(root, tabs.map((x) => x.key)) },
       { separator: true },
-      { label: t.annotate ? "Close Annotations" : "Annotate", onClick: () => setAnnotate(root, t.key, !t.annotate) },
+      !isBinaryMedia(t.path) && { label: t.annotate ? "Close Annotations" : "Annotate", onClick: () => setAnnotate(root, t.key, !t.annotate) },
       { label: "Show History", onClick: () => showHistory(root, t.path) },
       { separator: true },
       { label: "Copy Path", onClick: () => copyText(joinPath(root, t.path), "Path copied") },
@@ -332,7 +335,7 @@ function EditorTabs({ root, tabs, active }: { root: string; tabs: ViewerTab[]; a
           onContextMenu={(e) => menu(e, t)}
         >
           <span className="hf-tab-name">{tabTitle(t)}</span>
-          {t.annotate && <span className="hf-tab-badge" title="Annotated">A</span>}
+          {t.annotate && !isBinaryMedia(t.path) && <span className="hf-tab-badge" title="Annotated">A</span>}
           <button
             className="hf-tab-close"
             aria-label="Close"
@@ -367,33 +370,35 @@ function Breadcrumb({ root, rootName, tab, onReveal }: { root: string; rootName:
       })}
       {tab.rev && <span className="hf-rev-badge">{revLabel(tab.rev)}</span>}
       <span className="spacer" />
-      <button className="link small" onClick={() => setAnnotate(root, tab.key, !tab.annotate)}>
-        {tab.annotate ? "Close Annotations" : "Annotate"}
-      </button>
-      {isMarkdown(tab.path) && <MarkdownViews root={root} tab={tab} />}
+      {!isBinaryMedia(tab.path) && (
+        <button className="link small" onClick={() => setAnnotate(root, tab.key, !tab.annotate)}>
+          {tab.annotate ? "Close Annotations" : "Annotate"}
+        </button>
+      )}
+      {hasPreview(tab.path) && <ViewModes root={root} tab={tab} />}
     </div>
   );
 }
 
-const MARKDOWN_VIEWS: { view: MarkdownView; label: string; icon: React.ReactNode }[] = [
+const VIEW_MODES: { view: ViewMode; label: string; icon: React.ReactNode }[] = [
   { view: "text", label: "Text Only", icon: <TextViewIcon /> },
   { view: "split", label: "Text and Preview", icon: <SplitViewIcon /> },
   { view: "preview", label: "Preview Only", icon: <PreviewIcon /> },
 ];
 
-/** Text, side by side, or preview: for Markdown files. */
-function MarkdownViews({ root, tab }: { root: string; tab: ViewerTab }) {
-  const current = markdownView(tab);
+/** Text, side by side, or preview: for Markdown and SVG files. */
+function ViewModes({ root, tab }: { root: string; tab: ViewerTab }) {
+  const current = viewMode(tab);
   return (
-    <span className="hf-md-views" role="radiogroup" aria-label="Markdown view">
-      {MARKDOWN_VIEWS.map((v) => (
+    <span className="hf-md-views" role="radiogroup" aria-label="View">
+      {VIEW_MODES.map((v) => (
         <button
           key={v.view}
           className={`icon-btn ${current === v.view ? "active" : ""}`}
           role="radio"
           aria-checked={current === v.view}
           title={v.label}
-          onClick={() => setMarkdownView(root, tab.key, v.view)}
+          onClick={() => setViewMode(root, tab.key, v.view)}
         >
           {v.icon}
         </button>

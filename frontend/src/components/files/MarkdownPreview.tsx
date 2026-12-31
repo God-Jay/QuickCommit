@@ -9,6 +9,7 @@ import { notify } from "../../ui/toast";
 import { WORKTREE } from "../RevisionDiff";
 import { copyText, joinPath } from "./dialogs";
 import { HEADING_ID_PREFIX, isExternal, renderMarkdown, resolveRepoPath } from "./markdown";
+import { mediaKind, mediaUrl } from "./media";
 import { openViewerTab } from "./store";
 
 interface Props {
@@ -28,7 +29,6 @@ interface Props {
 /** The rendered Markdown of a file: read-only, links open in the viewer or the browser. */
 export function MarkdownPreview({ root, rev, path, text, scrollRef, style, className, onRendered }: Props) {
   const body = useRef<HTMLDivElement>(null);
-  const images = useRef(new Map<string, Promise<string>>());
   const [imagesGen, setImagesGen] = useState(0);
   const html = useMemo(() => renderMarkdown(text), [text]);
   const rendered = useRef(onRendered);
@@ -36,7 +36,6 @@ export function MarkdownPreview({ root, rev, path, text, scrollRef, style, class
 
   useRepoChanged(root, () => {
     if (rev !== WORKTREE) return;
-    images.current.clear();
     setImagesGen((g) => g + 1);
   });
 
@@ -59,19 +58,10 @@ export function MarkdownPreview({ root, rev, path, text, scrollRef, style, class
       const src = img.dataset.repoSrc ?? "";
       const p = resolveRepoPath(path, src);
       if (!p) return broken(img, `${src} is outside the repository`);
-      let url = images.current.get(p);
-      if (!url) {
-        url = FilesService.Image(root, rev, p);
-        images.current.set(p, url);
-      }
-      url.then(
-        (u) => {
-          if (!img.isConnected) return;
-          img.src = u;
-          img.classList.remove("md-broken");
-        },
-        (err) => img.isConnected && broken(img, err?.message ?? String(err)),
-      );
+      if (!mediaKind(p)) return broken(img, `${src} is not an image`);
+      img.onerror = () => broken(img, `Can't load ${p}`);
+      img.onload = () => img.classList.remove("md-broken");
+      img.src = mediaUrl(root, rev, p, imagesGen);
     });
   }, [html, imagesGen, root, rev, path]);
 
@@ -165,6 +155,7 @@ function safeDecode(s: string) {
 }
 
 function broken(img: HTMLImageElement, why: string) {
+  img.onerror = null;
   img.removeAttribute("src");
   img.classList.add("md-broken");
   img.title = why;

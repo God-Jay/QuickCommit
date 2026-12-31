@@ -4,6 +4,8 @@ import type { FileContent } from "../../bindings/quickcommit/internal/git/models
 import { languageFor, monaco } from "../monaco";
 import { errorMessage } from "../util";
 import { useChangeNavigation, type Dir } from "./diffNav";
+import { isBinaryMedia } from "./files/media";
+import { MediaDiff } from "./files/MediaViewer";
 
 export const WORKTREE = "WORKTREE";
 
@@ -47,7 +49,9 @@ export const RevisionDiff = forwardRef<RevisionDiffHandle, RevisionDiffProps>(fu
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<monaco.editor.IStandaloneDiffEditor | null>(null);
   const [note, setNote] = useState<string | null>("Loading…");
-  const nav = useChangeNavigation(editor, { onNavigateFile, adjacentFile, sideBySide, anchors: note ? () => [] : undefined }, `${from}..${to}:${path}`);
+  // Images, PDFs, audio, video: both versions side by side instead of text.
+  const media = isBinaryMedia(path);
+  const nav = useChangeNavigation(editor, { onNavigateFile, adjacentFile, sideBySide, anchors: note || media ? () => [] : undefined }, `${from}..${to}:${path}`);
   const navRef = useRef(nav);
   navRef.current = nav;
   const navigableAtStart = useRef(navigable);
@@ -91,6 +95,7 @@ export const RevisionDiff = forwardRef<RevisionDiffHandle, RevisionDiffProps>(fu
   }, [sideBySide, ignoreWhitespace]);
 
   useEffect(() => {
+    if (media) return;
     let stale = false;
     const empty: FileContent = { content: "", missing: true, binary: false, tooLarge: false };
     const load = (rev: string, p: string) => (rev ? GitService.FileAt(root, rev, p) : Promise.resolve(empty));
@@ -115,12 +120,21 @@ export const RevisionDiff = forwardRef<RevisionDiffHandle, RevisionDiffProps>(fu
     return () => {
       stale = true;
     };
-  }, [root, path, oldPath, from, to]);
+  }, [root, path, oldPath, from, to, media]);
 
   return (
     <div className="revision-diff">
-      <div ref={host} className="diff-editor" style={{ display: note ? "none" : "block" }} />
-      {note && <div className="diff-placeholder">{note}</div>}
+      <div ref={host} className="diff-editor" style={{ display: note || media ? "none" : "block" }} />
+      {media ? (
+        <MediaDiff
+          key={`${from}..${to}:${path}`}
+          root={root}
+          left={from ? { rev: from, path: oldPath || path } : "Nothing here: the file was added"}
+          right={to ? { rev: to, path } : "Nothing here: the file was deleted"}
+        />
+      ) : (
+        note && <div className="diff-placeholder">{note}</div>
+      )}
       {nav.hint}
     </div>
   );

@@ -242,6 +242,90 @@
   width: 22px;
   border-radius: 3px;
 }
+/* ---- images, PDF, audio, video ---- */
+.hf-media-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.hf-zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.hf-zoom .icon-btn {
+  height: 20px;
+  width: 22px;
+  font-size: 14px;
+  border-radius: 3px;
+}
+.hf-zoom-label {
+  min-width: 44px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.hf-zoom .link {
+  color: var(--muted);
+}
+.hf-zoom .link:hover,
+.hf-zoom .hf-zoom-current {
+  color: var(--text);
+}
+.hf-media-center {
+  align-items: stretch;
+}
+.hf-image-pane {
+  /* Sized by the viewer, never by the image (fit depends on this size). */
+  position: absolute;
+  inset: 0;
+  display: flex;
+  overflow: auto;
+  padding: 24px;
+  box-sizing: border-box;
+}
+.hf-image {
+  /* Centered while smaller than the pane, scrollable when larger. */
+  margin: auto;
+  flex: none;
+  image-rendering: auto;
+  background-color: #fff;
+  background-image: conic-gradient(#e3e5e8 25%, transparent 0 50%, #e3e5e8 0 75%, transparent 0);
+  background-size: 16px 16px;
+  box-shadow: 0 0 0 1px var(--border);
+}
+.hf-media-frame {
+  flex: 1;
+  border: 0;
+  background: var(--bg);
+}
+.hf-media-video {
+  margin: auto;
+  max-width: calc(100% - 32px);
+  max-height: calc(100% - 32px);
+  background: #000;
+}
+.hf-media-audio {
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.hf-media-audio audio {
+  width: min(480px, 80vw);
+}
+.hf-svg-preview {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
 /* ---- Markdown preview ---- */
 .md-preview {
   flex: 1;
@@ -815,4 +899,32 @@
 .hf-preview-body > .diff-placeholder {
   position: absolute;
   inset: 0;
+}
+/* ---- media diff: two versions side by side ---- */
+.hf-media-diff {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+.hf-media-side {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.hf-media-side-title {
+  flex: none;
+  height: 24px;
+  line-height: 24px;
+  padding: 0 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+.hf-media-diff-sep {
+  flex: none;
+  width: 1px;
+  background: var(--border);
 }

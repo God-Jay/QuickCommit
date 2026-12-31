@@ -26,7 +26,9 @@ import {
 } from "./dialogs";
 import { MarkdownPreview } from "./MarkdownPreview";
 import { ScrollSync } from "./markdownSync";
-import { isMarkdown, markdownView, openViewerTab, setAnnotate, viewerSelection, type ViewerTab } from "./store";
+import { ImageView } from "./MediaViewer";
+import { mediaUrl } from "./media";
+import { hasPreview, isMarkdown, openViewerTab, setAnnotate, viewerSelection, viewMode, type ViewerTab } from "./store";
 
 interface Props {
   root: string;
@@ -63,8 +65,8 @@ const MARKER_COLORS: Record<string, string> = { added: "#5fb865", modified: "#6f
 /**
  * The read-only file viewer: Monaco with syntax highlighting, change markers
  * against HEAD in the gutter (click one for the old text and Rollback), and
- * optional annotations (blame) in a gutter of its own. Markdown files can
- * show their rendered preview instead of the text, or beside it.
+ * optional annotations (blame) in a gutter of its own. Markdown and SVG files
+ * can show their rendered preview instead of the text, or beside it.
  */
 export function FileViewer({ root, tab, dark, active, reveal: revealReq }: Props) {
   const host = useRef<HTMLDivElement>(null);
@@ -84,7 +86,7 @@ export function FileViewer({ root, tab, dark, active, reveal: revealReq }: Props
   const isWorktree = rev === WORKTREE;
   const stateKey = `${root}\n${tab.key}`;
   const markdown = isMarkdown(tab.path);
-  const view = markdown ? markdownView(tab) : "text";
+  const view = hasPreview(tab.path) ? viewMode(tab) : "text";
   const previewEl = useRef<HTMLDivElement>(null);
 
   // ---- editor ------------------------------------------------------------
@@ -333,9 +335,9 @@ export function FileViewer({ root, tab, dark, active, reveal: revealReq }: Props
             ? "File is too large to show"
             : null;
 
-  // ---- Markdown preview ------------------------------------------------------
+  // ---- preview: Markdown, SVG -------------------------------------------------
 
-  const showPreview = markdown && view !== "text" && !note && !!content;
+  const showPreview = view !== "text" && !note && !!content;
   const split = showPreview && view === "split";
   const [ratio, setRatio] = usePersistentState("qc.hf.markdownSplit", 0.5);
   const sync = useRef<ScrollSync | null>(null);
@@ -343,7 +345,8 @@ export function FileViewer({ root, tab, dark, active, reveal: revealReq }: Props
   useEffect(() => {
     const e = editorRef.current;
     const p = previewEl.current;
-    if (!showPreview || !e || !p) return;
+    // Scroll sync needs source lines in the preview: Markdown only.
+    if (!showPreview || !markdown || !e || !p) return;
     const s = new ScrollSync(e, p);
     sync.current = s;
     // Only the preview shows: it drives, so the text is at the same place when shown again.
@@ -377,12 +380,12 @@ export function FileViewer({ root, tab, dark, active, reveal: revealReq }: Props
       ro.disconnect();
       sync.current = null;
     };
-  }, [showPreview, view]);
+  }, [showPreview, markdown, view]);
 
   const startSplitResize = (ev: React.MouseEvent) => {
     ev.preventDefault();
     const left = host.current?.getBoundingClientRect().left ?? 0;
-    const right = previewEl.current?.getBoundingClientRect().right ?? left + 1;
+    const right = host.current?.parentElement?.getBoundingClientRect().right ?? left + 1;
     const move = (m: MouseEvent) => setRatio(Math.max(0.15, Math.min(0.85, (m.clientX - left) / Math.max(1, right - left))));
     const up = () => {
       window.removeEventListener("mousemove", move);
@@ -395,6 +398,8 @@ export function FileViewer({ root, tab, dark, active, reveal: revealReq }: Props
   };
 
   const hideText = showPreview && view === "preview";
+  // The SVG preview reloads when the text does.
+  const svgVersion = useMemo(() => Date.now(), [content?.content]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="hf-viewer">
       <div className="hf-viewer-body">
@@ -406,7 +411,13 @@ export function FileViewer({ root, tab, dark, active, reveal: revealReq }: Props
           style={{ display: note ? "none" : "block", flex: split ? `${ratio} 1 0` : undefined }}
         />
         {split && <div className="splitter" onMouseDown={startSplitResize} />}
-        {showPreview && (
+        {showPreview && !markdown && (
+          <div className="hf-svg-preview" style={split ? { flex: `${1 - ratio} 1 0` } : undefined}>
+            {/* Shown from the file, as <img>: scripts in the SVG don't run. */}
+            <ImageView url={mediaUrl(root, rev, tab.path, svgVersion)} />
+          </div>
+        )}
+        {showPreview && markdown && (
           <MarkdownPreview
             root={root}
             rev={rev}

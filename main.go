@@ -102,7 +102,7 @@ func runMain(openPath string) {
 			application.NewService(&OpService{}),
 			application.NewService(&SettingsService{core: core}),
 		}, featureServices(core)...),
-		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
+		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets), Middleware: mediaMiddleware(core)},
 		Mac:    application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: false},
 		// Only the menu bar's Quit ends the app (quit.go).
 		ShouldQuit: shouldQuit,
@@ -193,7 +193,7 @@ func runCommitOnly(dir string) {
 			application.NewService(&OpService{}),
 			application.NewService(&SettingsService{core: core}),
 		}, featureServices(core)...),
-		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
+		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets), Middleware: mediaMiddleware(core)},
 		Mac:    application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 	})
 	openCommitDialog(r.Root)
