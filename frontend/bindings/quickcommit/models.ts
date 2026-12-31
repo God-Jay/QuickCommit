@@ -97,6 +97,21 @@ export interface CheckoutOutcome {
 }
 
 /**
+ * Chosen is the outcome of Choose: both are "" when the user cancels.
+ */
+export interface Chosen {
+    /**
+     * the project added
+     */
+    "root": string;
+
+    /**
+     * or the folder, when it isn't a repository yet: see Init
+     */
+    "notRepo": string;
+}
+
+/**
  * ConflictList is what the conflicts dialog shows.
  */
 export interface ConflictList {
@@ -161,6 +176,19 @@ export interface OpEvent {
      * set on op:done when it failed
      */
     "error"?: string;
+}
+
+/**
+ * OpenFailure is a folder given on the command line that could not be opened.
+ */
+export interface OpenFailure {
+    "path": string;
+
+    /**
+     * only because it isn't a repository yet: offer to make it one
+     */
+    "notRepo": boolean;
+    "error": string;
 }
 
 /**

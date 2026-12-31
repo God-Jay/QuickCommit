@@ -49,6 +49,11 @@ export const OpProgress = "op:progress";
 export const OpStart = "op:start";
 
 /**
+ * Name of the custom event "open-failed".
+ */
+export const OpenFailed = "open-failed";
+
+/**
  * Name of the custom event "open-project".
  */
 export const OpenProject = "open-project";

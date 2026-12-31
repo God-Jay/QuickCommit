@@ -49,21 +49,49 @@ func (e *Error) Error() string {
 
 func (e *Error) Unwrap() error { return e.Err }
 
-// Open finds the repository that contains dir.
+// ErrNotRepo is returned by Open for a folder that no repository contains.
+var ErrNotRepo = errors.New("not inside a git working tree")
+
+// Open finds the repository that contains dir. A folder without one is
+// ErrNotRepo; any other error means git could not tell (it isn't installed,
+// or refuses a folder owned by someone else, say).
 func Open(ctx context.Context, dir string) (*Repo, error) {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, err
 	}
-	out, err := run(ctx, abs, nil, nil, nil, "rev-parse", "--show-toplevel", "--absolute-git-dir")
+	if fi, err := os.Stat(abs); errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("%s does not exist", abs)
+	} else if err == nil && !fi.IsDir() {
+		return nil, fmt.Errorf("%s is not a folder", abs)
+	}
+	// LC_ALL=C: the message is matched below, so it must not be translated.
+	out, err := run(ctx, abs, []string{"LC_ALL=C"}, nil, nil, "rev-parse", "--show-toplevel", "--absolute-git-dir")
 	if err != nil {
-		return nil, fmt.Errorf("%s is not inside a git working tree", abs)
+		// With the "(or any of the parent directories)": without it, it is about
+		// a .git file pointing nowhere, which a new repository wouldn't mend.
+		if strings.Contains(err.Error(), "not a git repository (or any") {
+			return nil, fmt.Errorf("%s is %w", abs, ErrNotRepo)
+		}
+		return nil, err
 	}
 	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
 	if len(lines) != 2 {
 		return nil, fmt.Errorf("unexpected rev-parse output: %q", out)
 	}
 	return &Repo{Root: lines[0], GitDir: lines[1]}, nil
+}
+
+// Init makes dir a repository, unless one contains it already, and opens it.
+func Init(ctx context.Context, dir string) (*Repo, error) {
+	r, err := Open(ctx, dir)
+	if !errors.Is(err, ErrNotRepo) {
+		return r, err
+	}
+	if _, err := RunIn(ctx, dir, nil, nil, "init"); err != nil {
+		return nil, err
+	}
+	return Open(ctx, dir)
 }
 
 // Git runs a git command in the repository root and returns its stdout.

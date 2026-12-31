@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"path/filepath"
@@ -20,6 +21,7 @@ const (
 	EventRepoChanged     = "repo:changed"     // a repository's files or git state changed
 	EventProjectsChanged = "projects:changed" // a project was added or removed, or the list reordered
 	EventOpenProject     = "open-project"     // show this project's tab; Root "" is Home
+	EventOpenFailed      = "open-failed"      // a folder given on the command line could not be opened; see TakeOpenFailure
 )
 
 // RepoEvent names the repository an event is about.
@@ -27,7 +29,15 @@ type RepoEvent struct {
 	Root string `json:"root"`
 }
 
+// OpenFailure is a folder given on the command line that could not be opened.
+type OpenFailure struct {
+	Path    string `json:"path"`
+	NotRepo bool   `json:"notRepo"` // only because it isn't a repository yet: offer to make it one
+	Error   string `json:"error"`
+}
+
 func init() {
+	application.RegisterEvent[string](EventOpenFailed)
 	application.RegisterEvent[RepoEvent](EventRepoChanged)
 	application.RegisterEvent[RepoEvent](EventOpenProject)
 	application.RegisterEvent[string](EventProjectsChanged)
@@ -46,6 +56,7 @@ type Core struct {
 	mu      sync.Mutex
 	repos   map[string]*git.Repo // opened repositories, by root
 	allowed map[string]bool      // roots usable without being a project (the commit-only mode)
+	failed  *OpenFailure         // waiting for the main window to show it (TakeOpenFailure)
 	since   map[string]int64     // the menu bar's time filter per project, Unix ms (see ProjectService.SetSince)
 }
 
@@ -143,6 +154,25 @@ func (c *Core) AddProject(ctx context.Context, dir string) (string, error) {
 		emit(EventProjectsChanged, r.Root)
 	}
 	return r.Root, nil
+}
+
+// OpenFailed has the main window tell the user why path could not be opened,
+// now or, when it is still starting, as soon as it can.
+func (c *Core) OpenFailed(path string, err error) {
+	log.Print(err)
+	c.mu.Lock()
+	c.failed = &OpenFailure{Path: path, NotRepo: errors.Is(err, git.ErrNotRepo), Error: err.Error()}
+	c.mu.Unlock()
+	emit(EventOpenFailed, path)
+}
+
+// InitProject makes dir a repository and registers it.
+func (c *Core) InitProject(ctx context.Context, dir string) (string, error) {
+	r, err := git.Init(ctx, dir)
+	if err != nil {
+		return "", err
+	}
+	return c.AddProject(ctx, r.Root)
 }
 
 // Repo is repo for other packages' services in this binary.

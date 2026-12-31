@@ -26,6 +26,7 @@ declare module "@wailsio/runtime" {
             "op:done": main$0.OpEvent;
             "op:progress": main$0.OpEvent;
             "op:start": main$0.OpEvent;
+            "open-failed": string;
             "open-project": main$0.RepoEvent;
             "projects:changed": string;
             "repo:changed": main$0.RepoEvent;

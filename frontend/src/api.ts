@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Events } from "@wailsio/runtime";
-import { OpenProject, ProjectsChanged, RepoChanged } from "../bindings/events";
-import { ProjectService, type ProjectSummary } from "../bindings/quickcommit";
+import { OpenFailed, OpenProject, ProjectsChanged, RepoChanged } from "../bindings/events";
+import { ProjectService, type OpenFailure, type ProjectSummary } from "../bindings/quickcommit";
 
 /** Calls fn whenever the repository at root changes on disk. */
 export function useRepoChanged(root: string | null, fn: () => void) {
@@ -20,6 +20,21 @@ export function useOpenProjectEvent(fn: (root: string) => void) {
   const ref = useRef(fn);
   ref.current = fn;
   useEffect(() => Events.On(OpenProject, (ev) => ev.data && ref.current(ev.data.root ?? "")), []);
+}
+
+/** Calls fn with a folder given on the command line that could not be opened, before or after this window loaded. */
+export function useOpenFailure(fn: (failure: OpenFailure) => void) {
+  const ref = useRef(fn);
+  ref.current = fn;
+  useEffect(() => {
+    const take = async () => {
+      const failure = await ProjectService.TakeOpenFailure();
+      if (failure) ref.current(failure);
+    };
+    const off = Events.On(OpenFailed, take);
+    take();
+    return off;
+  }, []);
 }
 
 /**

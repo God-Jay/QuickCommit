@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"sync"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -164,20 +165,49 @@ func (s *ProjectService) since(root string) int64 {
 	return s.core.since[root]
 }
 
-// Choose asks for a folder and adds the repository in it. It returns the
-// new project's root, or "" when the user cancels.
-func (s *ProjectService) Choose(ctx context.Context) (string, error) {
+// Chosen is the outcome of Choose: both are "" when the user cancels.
+type Chosen struct {
+	Root    string `json:"root"`    // the project added
+	NotRepo string `json:"notRepo"` // or the folder, when it isn't a repository yet: see Init
+}
+
+// Choose asks for a folder and adds the repository in it.
+func (s *ProjectService) Choose(ctx context.Context) (Chosen, error) {
 	dir, err := application.Get().Dialog.OpenFile().
 		CanChooseFiles(false).
 		CanChooseDirectories(true).
 		CanCreateDirectories(false).
-		SetTitle("Add a Git repository").
+		SetTitle("Add a project folder").
 		SetButtonText("Add").
 		PromptForSingleSelection()
 	if err != nil || dir == "" {
-		return "", err
+		return Chosen{}, err
 	}
-	return s.core.AddProject(ctx, dir)
+	return s.add(ctx, dir)
+}
+
+func (s *ProjectService) add(ctx context.Context, dir string) (Chosen, error) {
+	root, err := s.core.AddProject(ctx, dir)
+	if errors.Is(err, git.ErrNotRepo) {
+		return Chosen{NotRepo: dir}, nil
+	}
+	return Chosen{Root: root}, err
+}
+
+// Init makes a folder a Git repository (git init), adds it as a project and
+// returns its root. The files in it are not touched.
+func (s *ProjectService) Init(ctx context.Context, dir string) (string, error) {
+	return s.core.InitProject(ctx, dir)
+}
+
+// TakeOpenFailure returns the folder given on the command line that could not
+// be opened, once; nil if there is none to tell the user about.
+func (s *ProjectService) TakeOpenFailure() *OpenFailure {
+	s.core.mu.Lock()
+	defer s.core.mu.Unlock()
+	f := s.core.failed
+	s.core.failed = nil
+	return f
 }
 
 // Add adds the repository containing path.

@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { Window } from "@wailsio/runtime";
 import { ProjectService } from "../../bindings/quickcommit";
-import { useOpenProjectEvent, useProjects } from "../api";
+import { useOpenFailure, useOpenProjectEvent, useProjects } from "../api";
 import type { ProjectSummary } from "../../bindings/quickcommit";
 import { registerAction } from "../actions";
+import { offerInit } from "../components/initRepo";
 import { useHotkey } from "../hotkeys";
 import { Close, Home as HomeIcon, Plus } from "../icons";
 import { showContextMenu, type MenuItem } from "../ui/ContextMenu";
+import { notifyError } from "../ui/toast";
 import { isMac } from "../util";
 import { Home } from "./Home";
 import { ProjectView } from "./ProjectView";
@@ -60,6 +62,11 @@ export function MainApp({ dark }: { dark: boolean }) {
   };
 
   useOpenProjectEvent(openTab);
+  useOpenFailure(async (f) => {
+    if (!f.notRepo) return notifyError("Could not open the folder", f.error);
+    const root = await offerInit(f.path);
+    if (root) openTab(root);
+  });
   useEffect(() => {
     registerAction("project.open", openTab);
   }, [openTab]);

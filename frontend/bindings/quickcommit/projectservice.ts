@@ -22,10 +22,9 @@ export function Add(path: string): $CancellablePromise<string> {
 }
 
 /**
- * Choose asks for a folder and adds the repository in it. It returns the
- * new project's root, or "" when the user cancels.
+ * Choose asks for a folder and adds the repository in it.
  */
-export function Choose(): $CancellablePromise<string> {
+export function Choose(): $CancellablePromise<$models.Chosen> {
     return $Call.ByID(2895795057);
 }
 
@@ -34,6 +33,14 @@ export function Choose(): $CancellablePromise<string> {
  */
 export function Details(root: string): $CancellablePromise<$models.ProjectDetails> {
     return $Call.ByID(415494222, root);
+}
+
+/**
+ * Init makes a folder a Git repository (git init), adds it as a project and
+ * returns its root. The files in it are not touched.
+ */
+export function Init(dir: string): $CancellablePromise<string> {
+    return $Call.ByID(3069278490, dir);
 }
 
 /**
@@ -94,4 +101,12 @@ export function Summary(root: string): $CancellablePromise<$models.ProjectSummar
  */
 export function Tabs(): $CancellablePromise<$models.TabState> {
     return $Call.ByID(2030611180);
+}
+
+/**
+ * TakeOpenFailure returns the folder given on the command line that could not
+ * be opened, once; nil if there is none to tell the user about.
+ */
+export function TakeOpenFailure(): $CancellablePromise<$models.OpenFailure | null> {
+    return $Call.ByID(2955444751);
 }

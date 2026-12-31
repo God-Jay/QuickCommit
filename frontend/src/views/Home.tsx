@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ProjectService, WindowService, type ProjectSummary } from "../../bindings/quickcommit";
 import { BranchStatus } from "../components/BranchStatus";
+import { offerInit } from "../components/initRepo";
 import { CloneButton } from "../components/remote";
 import { useDragReorder } from "../components/useDragReorder";
 import { relativeTime, shortPath, STATE_LABEL } from "../format";
@@ -36,7 +37,8 @@ export function Home({ projects, onOpen, onReload, onReorder, onShowInMenuBar }:
   const add = async () => {
     setError(null);
     try {
-      const root = await ProjectService.Choose();
+      const chosen = await ProjectService.Choose();
+      const root = chosen.notRepo ? await offerInit(chosen.notRepo) : chosen.root;
       if (root) onOpen(root);
     } catch (err) {
       setError(errorMessage(err));

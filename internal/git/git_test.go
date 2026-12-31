@@ -3,6 +3,7 @@ package git
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -448,5 +449,50 @@ func TestCommitIdentity(t *testing.T) {
 	sh(t, r.Root, "git", "config", "--unset", "user.email")
 	if id := r.CommitIdentity(ctx); *id != (Identity{Name: "Test"}) {
 		t.Fatalf("without user.email = %+v", id)
+	}
+}
+
+func TestOpenAndInit(t *testing.T) {
+	ctx := context.Background()
+	t.Setenv("LANG", "zh_CN.UTF-8") // a translated git must be understood too
+	t.Setenv("LC_ALL", "zh_CN.UTF-8")
+	dir := t.TempDir()
+	plain := filepath.Join(dir, "plain")
+	os.MkdirAll(filepath.Join(plain, "sub"), 0o755)
+	os.WriteFile(filepath.Join(plain, "a.txt"), []byte("1\n"), 0o644)
+
+	if _, err := Open(ctx, plain); !errors.Is(err, ErrNotRepo) {
+		t.Fatalf("plain folder: %v, want ErrNotRepo", err)
+	}
+	// Failures a new repository is no answer to.
+	broken := filepath.Join(dir, "broken")
+	os.MkdirAll(broken, 0o755)
+	os.WriteFile(filepath.Join(broken, ".git"), []byte("gitdir: /nowhere\n"), 0o644)
+	for _, p := range []string{filepath.Join(dir, "missing"), filepath.Join(plain, "a.txt"), broken} {
+		if _, err := Open(ctx, p); err == nil || errors.Is(err, ErrNotRepo) {
+			t.Errorf("open %s: %v, want another error", p, err)
+		}
+		if _, err := Init(ctx, p); err == nil {
+			t.Errorf("init %s succeeded", p)
+		}
+	}
+	SetExecutable(filepath.Join(dir, "no-git"))
+	_, err := Open(ctx, plain)
+	SetExecutable("")
+	if err == nil || errors.Is(err, ErrNotRepo) {
+		t.Errorf("without git: %v, want another error", err)
+	}
+
+	r, err := Init(ctx, plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := r.Snapshot(ctx)
+	if err != nil || len(snap.Changes) != 1 || snap.Changes[0].Path != "a.txt" {
+		t.Fatalf("after init: %+v %v", snap, err)
+	}
+	// Inside a repository there is nothing to make: it is that repository.
+	if sub, err := Init(ctx, filepath.Join(plain, "sub")); err != nil || sub.Root != r.Root {
+		t.Fatalf("init in a subfolder: %+v %v, want %s", sub, err, r.Root)
 	}
 }

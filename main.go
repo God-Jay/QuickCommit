@@ -82,10 +82,13 @@ func runMain(openPath string) {
 	core := NewCore(openStore(), openSettings())
 	ctx := context.Background()
 	if openPath != "" {
+		if abs, err := filepath.Abs(openPath); err == nil {
+			openPath = abs
+		}
 		if root, err := core.AddProject(ctx, openPath); err == nil {
 			core.OpenTab(root)
 		} else {
-			log.Print(err)
+			core.OpenFailed(openPath, err)
 		}
 	}
 
@@ -154,9 +157,11 @@ func handleSecondInstance(core *Core, data application.SecondInstanceData) {
 		core.Allow(r.Root)
 		application.InvokeAsync(func() { openCommitDialog(r.Root) })
 	case len(args) > 0 && args[0] != "" && args[0][0] != '-':
-		root, err := core.AddProject(ctx, abs(args[0]))
+		path := abs(args[0])
+		root, err := core.AddProject(ctx, path)
 		if err != nil {
-			log.Print(err)
+			application.InvokeAsync(showMain)
+			core.OpenFailed(path, err)
 			return
 		}
 		ws := &WindowService{core: core}
