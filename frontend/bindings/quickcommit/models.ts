@@ -260,6 +260,11 @@ export interface ProjectSummary {
     "error"?: string;
 
     /**
+     * the menu bar panel shows it
+     */
+    "inMenuBar": boolean;
+
+    /**
      * Since is the menu bar's time filter (Unix ms; 0: none), and
      * SinceCounts the changes made on disk at or after it.
      */

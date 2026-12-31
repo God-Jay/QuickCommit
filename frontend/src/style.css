@@ -942,11 +942,46 @@ button.link:hover:not(:disabled) {
   gap: 8px;
   padding-top: 4px;
   border-top: 1px solid var(--border);
-  margin-top: 2px;
+  margin-top: auto; /* at the bottom, also of a card stretched to its row */
   padding-top: 10px;
 }
 
 .card-actions button { height: 24px; padding: 0 12px; }
+
+/* Whether the menu bar panel shows the project: a label and a small switch. */
+.card-actions .card-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+  margin-right: -6px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+}
+.card-actions .card-switch:hover { color: var(--text); }
+.switch-track {
+  position: relative;
+  width: 24px;
+  height: 14px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--muted) 45%, transparent);
+  transition: background 0.15s;
+}
+.switch-track::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #fff;
+  transition: translate 0.15s;
+}
+[aria-checked="true"] > .switch-track { background: var(--accent); }
+[aria-checked="true"] > .switch-track::after { translate: 10px 0; }
 
 /* ---- project tab ---- */
 

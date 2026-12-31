@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { Events } from "@wailsio/runtime";
 import { TrayDetails as TrayDetailsEvent } from "../../bindings/events";
 import { FilesService, WindowService, type TrayDetailsRequest } from "../../bindings/quickcommit";
@@ -9,9 +9,11 @@ import { Filter, Folder } from "../icons";
 import { formatSince } from "../components/changes/timeFilter";
 import { isMac } from "../util";
 
-/** The menu bar panel: every project's branch and changes at a glance. */
+/** The menu bar panel: the branch and changes of every project shown here, at a glance. */
 export function TrayPanel() {
-  const { projects } = useProjects();
+  const { projects: all } = useProjects();
+  // The Menu bar switch on a project's card leaves it out of here.
+  const projects = useMemo(() => all?.filter((p) => p.inMenuBar), [all]);
   const details = useDetailsOnHover();
   const header = useRef<HTMLElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -24,7 +26,7 @@ export function TrayPanel() {
         <strong>Open QuickCommit</strong>
       </button>
       <div ref={list} className="tray-list" onScroll={details.hide}>
-        {projects?.length === 0 && <div className="empty">No projects yet. Open QuickCommit to add one.</div>}
+        {projects?.length === 0 && <div className="empty">{all?.length ? "Every project is hidden here. Open QuickCommit to show some." : "No projects yet. Open QuickCommit to add one."}</div>}
         {projects?.map((p) => {
           // With a time filter (set in the details), only the files changed since then.
           const since = p.since ?? 0;

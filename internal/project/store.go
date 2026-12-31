@@ -19,6 +19,8 @@ type Project struct {
 	Root    string `json:"root"` // absolute path of the working tree root
 	Name    string `json:"name"`
 	AddedAt int64  `json:"addedAt"` // Unix seconds
+	// HideInMenuBar leaves it out of the menu bar panel; projects show there by default.
+	HideInMenuBar bool `json:"hideInMenuBar,omitempty"`
 }
 
 type state struct {
@@ -117,6 +119,26 @@ func (s *Store) SetOrder(roots []string) error {
 		return len(roots)
 	}
 	slices.SortStableFunc(s.st.Projects, func(a, b Project) int { return rank(a) - rank(b) })
+	return s.save()
+}
+
+// InMenuBar reports whether the menu bar panel shows the project.
+func (s *Store) InMenuBar(root string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := s.indexOf(root)
+	return i >= 0 && !s.st.Projects[i].HideInMenuBar
+}
+
+// SetInMenuBar shows a project in the menu bar panel or leaves it out.
+func (s *Store) SetInMenuBar(root string, show bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := s.indexOf(root)
+	if i < 0 || s.st.Projects[i].HideInMenuBar == !show {
+		return nil
+	}
+	s.st.Projects[i].HideInMenuBar = !show
 	return s.save()
 }
 

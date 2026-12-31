@@ -153,7 +153,8 @@ Closing the main window keeps it in the menu bar; quit from the menu bar icon.
 
 - **Projects tab**: a card per repository with branch, ahead/behind, changes
   and the last commit, updated live as files change. Drag cards to reorder them;
-  the menu bar panel lists projects in the same order.
+  the menu bar panel lists projects in the same order. The Menu bar
+  switch on a card leaves that project out of the panel.
 - **Project tabs**: IDE-style tool windows. Commit (`⌘0`) and Project (`⌘1`) on
   the left; Git log (`⌘9`), History, Stash, Console and Terminal (`⌥F12`) at the
   bottom; the branch widget at the top. `⌘K` opens the commit window.

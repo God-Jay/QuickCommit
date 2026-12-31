@@ -51,6 +51,13 @@ export function Remove(root: string): $CancellablePromise<void> {
 }
 
 /**
+ * SetInMenuBar shows a project in the menu bar panel or leaves it out.
+ */
+export function SetInMenuBar(root: string, show: boolean): $CancellablePromise<void> {
+    return $Call.ByID(2655098653, root, show);
+}
+
+/**
  * SetOrder sets the order the projects are listed in, on the home screen and
  * in the menu bar panel alike.
  */

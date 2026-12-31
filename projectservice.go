@@ -20,6 +20,7 @@ type ProjectSummary struct {
 	Conflicts  int             `json:"conflicts"` //
 	LastCommit *git.CommitInfo `json:"lastCommit"`
 	Error      string          `json:"error,omitempty"` // e.g. the folder was moved or deleted
+	InMenuBar  bool            `json:"inMenuBar"`       // the menu bar panel shows it
 	// Since is the menu bar's time filter (Unix ms; 0: none), and
 	// SinceCounts the changes made on disk at or after it.
 	Since       int64         `json:"since,omitempty"`
@@ -108,7 +109,7 @@ func (s *ProjectService) summary(ctx context.Context, root, name string) Project
 // read summarizes a project and also returns the repository and the status
 // it was read from; both are nil when sum.Error is set.
 func (s *ProjectService) read(ctx context.Context, root, name string) (ProjectSummary, *git.Repo, *git.Snapshot) {
-	sum := ProjectSummary{Root: root, Name: name}
+	sum := ProjectSummary{Root: root, Name: name, InMenuBar: s.core.store.InMenuBar(root)}
 	r, err := s.core.repo(ctx, root)
 	if err != nil {
 		sum.Error = err.Error()
@@ -196,6 +197,15 @@ func (s *ProjectService) SetOrder(roots []string) error {
 		return err
 	}
 	emit(EventProjectsChanged, "") // the menu bar panel reloads the list
+	return nil
+}
+
+// SetInMenuBar shows a project in the menu bar panel or leaves it out.
+func (s *ProjectService) SetInMenuBar(root string, show bool) error {
+	if err := s.core.store.SetInMenuBar(root, show); err != nil {
+		return err
+	}
+	emit(EventRepoChanged, RepoEvent{Root: root}) // every window reloads its summary
 	return nil
 }
 

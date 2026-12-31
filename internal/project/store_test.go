@@ -1,6 +1,7 @@
 package project
 
 import (
+	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -58,5 +59,38 @@ func TestStore(t *testing.T) {
 	open, active = s.Tabs()
 	if s.Has("/a") || !reflect.DeepEqual(open, []string{"/b"}) || active != "" {
 		t.Fatalf("after remove: has=%v tabs=%v active=%q", s.Has("/a"), open, active)
+	}
+}
+
+func TestInMenuBar(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "projects.json")
+	// A list saved before the setting existed: its projects show.
+	if err := os.WriteFile(path, []byte(`{"projects":[{"root":"/a","name":"a","addedAt":1}]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Add("/b", "b")
+	if !s.InMenuBar("/a") || !s.InMenuBar("/b") || s.InMenuBar("/unknown") {
+		t.Fatal("projects should show by default, unknown ones not")
+	}
+	if err := s.SetInMenuBar("/a", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetInMenuBar("/unknown", false); err != nil {
+		t.Fatal(err)
+	}
+	s.SetOrder([]string{"/b", "/a"}) // the setting goes with the project
+
+	if s, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	if s.InMenuBar("/a") || !s.InMenuBar("/b") {
+		t.Fatalf("after reload: a=%v b=%v, want false true", s.InMenuBar("/a"), s.InMenuBar("/b"))
+	}
+	if err := s.SetInMenuBar("/a", true); err != nil || !s.InMenuBar("/a") {
+		t.Fatalf("not shown again: %v", err)
 	}
 }

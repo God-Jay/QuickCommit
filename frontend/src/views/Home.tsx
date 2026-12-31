@@ -14,10 +14,11 @@ interface Props {
   onOpen: (root: string) => void;
   onReload: () => void;
   onReorder: (roots: string[]) => Promise<void>;
+  onShowInMenuBar: (root: string, show: boolean) => Promise<void>;
 }
 
 /** The home tab: one card per project, live. Dragging a card reorders them, here and in the menu bar panel. */
-export function Home({ projects, onOpen, onReload, onReorder }: Props) {
+export function Home({ projects, onOpen, onReload, onReorder, onShowInMenuBar }: Props) {
   const [error, setError] = useState<string | null>(null);
   const { grid, onPointerDown } = useDragReorder(
     (projects ?? []).map((p) => p.root),
@@ -26,6 +27,11 @@ export function Home({ projects, onOpen, onReload, onReorder }: Props) {
       onReorder(order).catch((err) => setError(errorMessage(err)));
     },
   );
+
+  const toggleMenuBar = (p: ProjectSummary) => {
+    setError(null);
+    onShowInMenuBar(p.root, !p.inMenuBar).catch((err) => setError(errorMessage(err)));
+  };
 
   const add = async () => {
     setError(null);
@@ -65,7 +71,7 @@ export function Home({ projects, onOpen, onReload, onReorder }: Props) {
       ) : (
         <div className="cards" ref={grid} onPointerDown={onPointerDown}>
           {projects?.map((p) => (
-            <ProjectCard key={p.root} project={p} onOpen={() => onOpen(p.root)} />
+            <ProjectCard key={p.root} project={p} onOpen={() => onOpen(p.root)} onToggleMenuBar={() => toggleMenuBar(p)} />
           ))}
         </div>
       )}
@@ -73,12 +79,12 @@ export function Home({ projects, onOpen, onReload, onReorder }: Props) {
   );
 }
 
-function ProjectCard({ project: p, onOpen }: { project: ProjectSummary; onOpen: () => void }) {
+function ProjectCard({ project: p, onOpen, onToggleMenuBar }: { project: ProjectSummary; onOpen: () => void; onToggleMenuBar: () => void }) {
   const [confirmRemove, setConfirmRemove] = useState(false);
   const dirty = p.changes + p.untracked + p.conflicts > 0;
 
   return (
-    <article className={`card ${p.error ? "broken" : ""}`} data-root={p.root} onClick={onOpen} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && onOpen()}>
+    <article className={`card ${p.error ? "broken" : ""}`} data-root={p.root} onClick={onOpen} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && onOpen()}>
       <header className="card-header">
         <div className="card-title">
           <h2>{p.name}</h2>
@@ -137,14 +143,31 @@ function ProjectCard({ project: p, onOpen }: { project: ProjectSummary; onOpen: 
               <span className="muted">No commits yet</span>
             )}
           </div>
-          <footer className="card-actions" onClick={(e) => e.stopPropagation()}>
+        </>
+      )}
+      <footer className="card-actions" onClick={(e) => e.stopPropagation()}>
+        {!p.error && (
+          <>
             <button onClick={onOpen}>Open</button>
             <button disabled={!dirty} onClick={() => WindowService.OpenCommitDialog(p.root)} title="Open the commit window (⌘K)">
               Commit…
             </button>
-          </footer>
-        </>
-      )}
+          </>
+        )}
+        <span className="spacer" />
+        {/* Down here, well away from the remove button. */}
+        <button
+          className="card-switch"
+          role="switch"
+          aria-checked={p.inMenuBar}
+          aria-label={`Show ${p.name} in the menu bar`}
+          title="Show this project in the menu bar"
+          onClick={onToggleMenuBar}
+        >
+          Menu bar
+          <span className="switch-track" />
+        </button>
+      </footer>
     </article>
   );
 }
