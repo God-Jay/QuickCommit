@@ -1,3 +1,4 @@
+import { currentTheme } from "../../theme";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ConflictService } from "../../../bindings/quickcommit";
 import { ChunkKind, type MergeChunk, type MergeInput } from "../../../bindings/quickcommit/internal/git/models";
@@ -115,7 +116,7 @@ function MergeTool({ root, input, sides, close }: { root: string; input: MergeIn
   // ---- set up the editors once ----
   useEffect(() => {
     if (!leftHost.current || !centreHost.current || !rightHost.current) return;
-    monaco.editor.setTheme(window.matchMedia("(prefers-color-scheme: dark)").matches ? "vs-dark" : "vs");
+    monaco.editor.setTheme(currentTheme() === "dark" ? "vs-dark" : "vs");
     const lang = languageFor(input.path);
 
     // The result starts from base, with the non-conflicting changes applied

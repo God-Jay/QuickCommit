@@ -137,12 +137,10 @@
 .mt-empty.mt-current { box-shadow: inset 0 2px 0 var(--accent), inset 3px 0 0 var(--accent); }
 .mt-empty.mt-done, .mt-empty-after.mt-done { box-shadow: none; }
 
-@media (prefers-color-scheme: dark) {
-  .mt-change { background: rgba(111, 159, 232, 0.18); }
-  .mt-both { background: rgba(115, 189, 121, 0.16); }
-  .mt-conflict { background: rgba(255, 107, 107, 0.18); }
-  .mt-done { background: rgba(140, 143, 150, 0.12); }
-}
+:root[data-theme="dark"] .mt-change { background: rgba(111, 159, 232, 0.18); }
+:root[data-theme="dark"] .mt-both { background: rgba(115, 189, 121, 0.16); }
+:root[data-theme="dark"] .mt-conflict { background: rgba(255, 107, 107, 0.18); }
+:root[data-theme="dark"] .mt-done { background: rgba(140, 143, 150, 0.12); }
 
 /* Gutter buttons: accept (glyph margin) and ignore (line decorations). */
 .mt-glyph {

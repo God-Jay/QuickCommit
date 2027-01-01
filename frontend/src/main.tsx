@@ -8,6 +8,7 @@ import { TrayPanel } from "./views/TrayPanel";
 import { isMac, usePrefersDark } from "./util";
 import { UiHost } from "./ui/UiHost";
 import { installPlainInputs } from "./ui/plainInput";
+import "./theme";
 import "./style.css";
 
 // One bundle, several windows: the window's URL says which view it shows.

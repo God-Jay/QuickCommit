@@ -1,3 +1,4 @@
+import { useDark } from "./theme";
 import { useEffect, useState } from "react";
 
 /** The message of an error from a Go binding call, or anything else thrown. */
@@ -28,16 +29,9 @@ export function usePersistentState<T>(key: string, initial: T): [T, (v: T) => vo
 }
 
 /** Follows the system light/dark setting. */
+/** Whether the app shows its dark theme (theme.ts), kept current. */
 export function usePrefersDark(): boolean {
-  const query = "(prefers-color-scheme: dark)";
-  const [dark, setDark] = useState(() => window.matchMedia(query).matches);
-  useEffect(() => {
-    const mq = window.matchMedia(query);
-    const on = () => setDark(mq.matches);
-    mq.addEventListener("change", on);
-    return () => mq.removeEventListener("change", on);
-  }, []);
-  return dark;
+  return useDark();
 }
 
 export const isMac = navigator.platform.toLowerCase().includes("mac");

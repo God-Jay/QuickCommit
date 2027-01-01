@@ -1,3 +1,4 @@
+import { currentTheme } from "../../theme";
 /**
  * Terminal sessions, per project. They live outside React so a session keeps
  * running, with its scrollback, while the Terminal tool window is hidden or
@@ -279,7 +280,7 @@ function cssVar(name: string): string {
 
 /** The app's colours with an ANSI palette for light or dark. */
 function terminalTheme(): ITheme {
-  const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+  const dark = currentTheme() === "dark";
   const base: ITheme = {
     background: cssVar("--panel"),
     foreground: cssVar("--text"),

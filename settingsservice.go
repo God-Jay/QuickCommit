@@ -36,11 +36,14 @@ func (s *SettingsService) SetTheme(theme string) error {
 
 // Set saves the settings and applies the ones that take effect immediately.
 func (s *SettingsService) Set(v settings.Settings) error {
+	before := s.core.settings.Get().Theme
 	if err := s.core.settings.Set(v); err != nil {
 		return err
 	}
 	git.SetExecutable(v.GitPath)
-	applyTheme(s.core.settings.Get().Theme)
+	if theme := s.core.settings.Get().Theme; theme != before {
+		applyTheme(theme)
+	}
 	emit(EventSettingsChanged, s.core.settings.Get())
 	return nil
 }

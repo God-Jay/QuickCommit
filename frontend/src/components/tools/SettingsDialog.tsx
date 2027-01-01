@@ -4,6 +4,7 @@ import type { Settings } from "../../../bindings/quickcommit/internal/settings/m
 import { Dialog, openDialog } from "../../ui/Dialog";
 import { notify, notifyError } from "../../ui/toast";
 import { errorMessage, isMac } from "../../util";
+import { followSystem, switchTheme } from "../../theme";
 import "./tools.css";
 
 /** Settings…: every field of the global settings. */
@@ -61,7 +62,12 @@ function SettingsDialog({ close }: { close: () => void }) {
         .split(/[\s,]+/)
         .map((b) => b.trim())
         .filter(Boolean);
-      await SettingsService.Set({ ...s, gitPath: s.gitPath.trim(), protectedBranches, autoFetchMinutes: minutesN });
+      const next = { ...s, gitPath: s.gitPath.trim(), protectedBranches, autoFetchMinutes: minutesN };
+      const saved = await SettingsService.Get();
+      const save = () => SettingsService.Set(next);
+      if ((saved.theme ?? "") === (next.theme ?? "")) await save();
+      else if (next.theme === "light" || next.theme === "dark") await switchTheme(next.theme, save);
+      else await followSystem(save);
       notify({ kind: "success", title: "Settings saved" });
       close();
     } catch (err) {

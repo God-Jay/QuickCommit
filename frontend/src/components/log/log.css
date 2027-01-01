@@ -9,14 +9,12 @@
   --lg-mark: #000000; /* outline of the hovered fragment */
   --lg-current-row: rgba(53, 116, 240, 0.045);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    /* HSV s 0.45, v 0.75 */
-    --lg-w: 41%;
-    --lg-b: 25%;
-    --lg-mark: #ffffff;
-    --lg-current-row: rgba(90, 155, 240, 0.06);
-  }
+:root[data-theme="dark"] {
+  /* HSV s 0.45, v 0.75 */
+  --lg-w: 41%;
+  --lg-b: 25%;
+  --lg-mark: #ffffff;
+  --lg-current-row: rgba(90, 155, 240, 0.06);
 }
 .lg-view {
   overflow: hidden;

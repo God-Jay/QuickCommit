@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ProjectService, SettingsService, WindowService, type ProjectSummary } from "../../bindings/quickcommit";
+import { ProjectService, WindowService, type ProjectSummary } from "../../bindings/quickcommit";
 import { BranchStatus } from "../components/BranchStatus";
 import { offerInit } from "../components/initRepo";
 import { CloneButton } from "../components/remote";
@@ -8,6 +8,7 @@ import { relativeTime, shortPath, STATE_LABEL } from "../format";
 import { Close, Moon, Plus, Refresh, Sun } from "../icons";
 import { errorMessage, isMac, usePrefersDark } from "../util";
 import { runAction } from "../actions";
+import { switchTheme } from "../theme";
 import { GearIcon } from "../components/tools/icons";
 
 interface Props {
@@ -24,7 +25,7 @@ export function Home({ projects, onOpen, onReload, onReorder, onShowInMenuBar }:
   const dark = usePrefersDark();
   const toggleTheme = () => {
     setError(null);
-    SettingsService.SetTheme(dark ? "light" : "dark").catch((err) => setError(errorMessage(err)));
+    switchTheme(dark ? "light" : "dark").catch((err) => setError(errorMessage(err)));
   };
   const { grid, onPointerDown } = useDragReorder(
     (projects ?? []).map((p) => p.root),

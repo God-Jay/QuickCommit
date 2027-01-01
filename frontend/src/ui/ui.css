@@ -280,10 +280,8 @@ textarea.input {
   font-size: 12px;
   --op-sheen: rgb(255 255 255 / 0.85);
 }
-@media (prefers-color-scheme: dark) {
-  .op {
-    --op-sheen: rgb(255 255 255 / 0.16);
-  }
+:root[data-theme="dark"] .op {
+  --op-sheen: rgb(255 255 255 / 0.16);
 }
 /* A soft band of light sweeps across the row while it runs, so a push or fetch reads as busy. */
 .op::before {

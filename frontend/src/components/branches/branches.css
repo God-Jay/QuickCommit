@@ -19,9 +19,7 @@
   box-shadow: 0 10px 32px rgba(0, 0, 0, 0.3);
   overflow: hidden;
 }
-@media (prefers-color-scheme: dark) {
-  .bp-popup { border-color: #000; }
-}
+:root[data-theme="dark"] .bp-popup { border-color: #000; }
 
 .bp-search {
   flex: none;

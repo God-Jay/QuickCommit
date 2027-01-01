@@ -1,5 +1,4 @@
 :root {
-  color-scheme: light dark;
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --mono: "JetBrains Mono", "SF Mono", Menlo, Monaco, Consolas, monospace;
 
@@ -27,30 +26,36 @@
   --st-ignored: #8c8c00;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #1e1f22;
-    --panel: #2b2d30;
-    --border: #393b40;
-    --text: #dfe1e5;
-    --muted: #8c8f96;
-    --hover: #35373b;
-    --selected: #2e436e;
-    --selected-inactive: #393b40;
-    --accent: #3574f0;
-    --input-bg: #1e1f22;
-    --error-bg: #402929;
-    --error-text: #f19a92;
-    --warn: #e0a83c;
+/* A theme switch crossfades instead of flashing (theme.ts). */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 280ms;
+  animation-timing-function: ease-out;
+}
 
-    --st-modified: #6f9fe8;
-    --st-added: #73bd79;
-    --st-deleted: #8c8f96;
-    --st-renamed: #6f9fe8;
-    --st-untracked: #d9806f;
-    --st-conflict: #ff6b6b;
-    --st-ignored: #a3a33c;
-  }
+/* The dark theme, chosen by theme.ts. */
+:root[data-theme="dark"] {
+  --bg: #1e1f22;
+  --panel: #2b2d30;
+  --border: #393b40;
+  --text: #dfe1e5;
+  --muted: #8c8f96;
+  --hover: #35373b;
+  --selected: #2e436e;
+  --selected-inactive: #393b40;
+  --accent: #3574f0;
+  --input-bg: #1e1f22;
+  --error-bg: #402929;
+  --error-text: #f19a92;
+  --warn: #e0a83c;
+
+  --st-modified: #6f9fe8;
+  --st-added: #73bd79;
+  --st-deleted: #8c8f96;
+  --st-renamed: #6f9fe8;
+  --st-untracked: #d9806f;
+  --st-conflict: #ff6b6b;
+  --st-ignored: #a3a33c;
 }
 
 * {
