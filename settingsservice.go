@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"quickcommit/internal/git"
@@ -17,7 +19,20 @@ func init() {
 // SettingsService reads and saves the user's preferences.
 type SettingsService struct{ core *Core }
 
+// ServiceStartup applies the saved appearance before the first window shows.
+func (s *SettingsService) ServiceStartup(context.Context, application.ServiceOptions) error {
+	applyTheme(s.core.settings.Get().Theme)
+	return nil
+}
+
 func (s *SettingsService) Get() settings.Settings { return s.core.settings.Get() }
+
+// SetTheme saves the appearance alone: "light", "dark", or "" to follow the system.
+func (s *SettingsService) SetTheme(theme string) error {
+	v := s.core.settings.Get()
+	v.Theme = theme
+	return s.Set(v)
+}
 
 // Set saves the settings and applies the ones that take effect immediately.
 func (s *SettingsService) Set(v settings.Settings) error {
@@ -25,6 +40,7 @@ func (s *SettingsService) Set(v settings.Settings) error {
 		return err
 	}
 	git.SetExecutable(v.GitPath)
+	applyTheme(s.core.settings.Get().Theme)
 	emit(EventSettingsChanged, s.core.settings.Get())
 	return nil
 }

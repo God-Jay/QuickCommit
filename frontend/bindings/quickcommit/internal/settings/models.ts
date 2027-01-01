@@ -24,4 +24,9 @@ export interface Settings {
      * 0 = off
      */
     "autoFetchMinutes": number;
+
+    /**
+     * "light" or "dark"; empty = follow the system
+     */
+    "theme": string;
 }

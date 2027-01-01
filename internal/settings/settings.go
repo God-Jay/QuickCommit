@@ -17,6 +17,7 @@ type Settings struct {
 	UpdateMethod      string   `json:"updateMethod"`      // "merge" or "rebase", for Update Project and Pull
 	ProtectedBranches []string `json:"protectedBranches"` // force push is refused to these
 	AutoFetchMinutes  int      `json:"autoFetchMinutes"`  // 0 = off
+	Theme             string   `json:"theme"`             // "light" or "dark"; empty = follow the system
 }
 
 // Defaults are used for anything not saved yet.
@@ -62,6 +63,9 @@ func (st *Store) Get() Settings {
 func (st *Store) Set(s Settings) error {
 	if s.UpdateMethod != "rebase" {
 		s.UpdateMethod = "merge"
+	}
+	if s.Theme != "light" && s.Theme != "dark" {
+		s.Theme = ""
 	}
 	if s.AutoFetchMinutes < 0 {
 		s.AutoFetchMinutes = 0

@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { ProjectService, WindowService, type ProjectSummary } from "../../bindings/quickcommit";
+import { ProjectService, SettingsService, WindowService, type ProjectSummary } from "../../bindings/quickcommit";
 import { BranchStatus } from "../components/BranchStatus";
 import { offerInit } from "../components/initRepo";
 import { CloneButton } from "../components/remote";
 import { useDragReorder } from "../components/useDragReorder";
 import { relativeTime, shortPath, STATE_LABEL } from "../format";
-import { Close, Plus, Refresh } from "../icons";
-import { errorMessage } from "../util";
+import { Close, Moon, Plus, Refresh, Sun } from "../icons";
+import { errorMessage, isMac, usePrefersDark } from "../util";
 import { runAction } from "../actions";
 import { GearIcon } from "../components/tools/icons";
 
@@ -21,6 +21,11 @@ interface Props {
 /** The home tab: one card per project, live. Dragging a card reorders them, here and in the menu bar panel. */
 export function Home({ projects, onOpen, onReload, onReorder, onShowInMenuBar }: Props) {
   const [error, setError] = useState<string | null>(null);
+  const dark = usePrefersDark();
+  const toggleTheme = () => {
+    setError(null);
+    SettingsService.SetTheme(dark ? "light" : "dark").catch((err) => setError(errorMessage(err)));
+  };
   const { grid, onPointerDown } = useDragReorder(
     (projects ?? []).map((p) => p.root),
     (order) => {
@@ -53,6 +58,11 @@ export function Home({ projects, onOpen, onReload, onReorder, onShowInMenuBar }:
         <button className="icon-btn" title="Refresh" onClick={onReload}>
           <Refresh />
         </button>
+        {isMac && (
+          <button className="icon-btn" title={dark ? "Switch to Light Mode" : "Switch to Dark Mode"} aria-label={dark ? "Switch to Light Mode" : "Switch to Dark Mode"} onClick={toggleTheme}>
+            {dark ? <Sun /> : <Moon />}
+          </button>
+        )}
         <button className="icon-btn" title="Settings" aria-label="Settings" onClick={() => runAction("settings.open")}>
           <GearIcon />
         </button>

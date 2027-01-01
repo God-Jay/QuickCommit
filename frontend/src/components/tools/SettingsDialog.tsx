@@ -3,7 +3,7 @@ import { SettingsService, ToolsService } from "../../../bindings/quickcommit";
 import type { Settings } from "../../../bindings/quickcommit/internal/settings/models";
 import { Dialog, openDialog } from "../../ui/Dialog";
 import { notify, notifyError } from "../../ui/toast";
-import { errorMessage } from "../../util";
+import { errorMessage, isMac } from "../../util";
 import "./tools.css";
 
 /** Settings…: every field of the global settings. */
@@ -114,6 +114,19 @@ function SettingsDialog({ close }: { close: () => void }) {
         </label>
         {!minutesValid && <p className="error-text small">Enter whole minutes between 0 and 1440.</p>}
       </section>
+      {isMac && (
+        <section className="settings-section">
+          <h3>Appearance</h3>
+          <label className="field">
+            <span>Theme</span>
+            <select className="input" value={s.theme ?? ""} onChange={(e) => set({ theme: e.target.value })}>
+              <option value="">Follow the system</option>
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+            </select>
+          </label>
+        </section>
+      )}
     </Dialog>
   );
 }

@@ -24,3 +24,10 @@ export function Get(): $CancellablePromise<settings$0.Settings> {
 export function Set(v: settings$0.Settings): $CancellablePromise<void> {
     return $Call.ByID(259534036, v);
 }
+
+/**
+ * SetTheme saves the appearance alone: "light", "dark", or "" to follow the system.
+ */
+export function SetTheme(theme: string): $CancellablePromise<void> {
+    return $Call.ByID(466396097, theme);
+}

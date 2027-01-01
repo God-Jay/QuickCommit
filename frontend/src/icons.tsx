@@ -37,6 +37,8 @@ export const Folder = ({ size = 14 }: P) => svg(size, <path d="M1.8 4h4.2l1.3 1.
 export const TerminalIcon = ({ size = 14 }: P) => svg(size, <><rect x="1.8" y="2.2" width="12.4" height="11.6" rx="1.6" /><path d="M1.8 5h12.4" /><path d="M4.5 7.6l2 1.6-2 1.6" /><path d="M8 11.2h3.5" /></>);
 export const File = ({ size = 14 }: P) => svg(size, <><path d="M4 1.8h5l3 3v9.4H4z" /><path d="M9 1.8v3h3" /></>);
 export const BranchIcon = ({ size = 14 }: P) => svg(size, <><circle cx="5" cy="3.5" r="1.6" /><circle cx="5" cy="12.5" r="1.6" /><circle cx="11" cy="5" r="1.6" /><path d="M5 5.1v5.8" /><path d="M11 6.6c0 3-3.2 2.8-5.4 4.6" /></>);
+export const Sun = ({ size = 14 }: P) => svg(size, <><circle cx="8" cy="8" r="2.8" /><path d="M8 1.5v1.3M8 13.2v1.3M1.5 8h1.3M13.2 8h1.3M3.4 3.4l.9.9M11.7 11.7l.9.9M3.4 12.6l.9-.9M11.7 4.3l.9-.9" /></>);
+export const Moon = ({ size = 14 }: P) => svg(size, <path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8z" />);
 export const Plus = ({ size = 14 }: P) => svg(size, <><path d="M8 3v10" /><path d="M3 8h10" /></>);
 export const Close = ({ size = 12 }: P) => svg(size, <><path d="M4 4l8 8" /><path d="M12 4l-8 8" /></>);
 export const Home = ({ size = 14 }: P) => svg(size, <><path d="M2.5 7.5L8 3l5.5 4.5" /><path d="M4 6.5V13h8V6.5" /></>);
