@@ -17,8 +17,25 @@
 
 </div>
 
-<!-- 截图：把 docs/screenshots/*.png（或一段短 GIF）放进来并在这里引用。
-     一段 10 秒的“agent 改文件 → 勾选 hunk → ⌘Enter”GIF 是这份 README 最需要的东西。 -->
+![提交工具窗口：session.go 的一个 hunk 不提交，README.md 和 logo.png 未勾选，下方是 Git Log](docs/screenshots/commit.png)
+
+<sub>**不经过暂存区的提交。** 勾选文件、hunk 或单独几行，按 `⌘Enter` 提交。这里 `session.go` 有一个 hunk 不进这次提交。</sub>
+
+**审查 agent 刚改了什么。** 改动列表可以只看最近 15 分钟、1 小时或今天改过的文件，一次只审查一轮改动。
+
+![改动树上的时间过滤菜单，右侧是双栏 diff](docs/screenshots/review.png)
+
+**任何编辑器都能调出的提交窗口。** `quickcommit commit <path>` 只打开这个窗口，可以在 JetBrains IDE、VS Code、Cursor、Zed 或终端里绑定快捷键。
+
+![独立的提交窗口](docs/screenshots/commit-window.png)
+
+**所有仓库都在菜单栏。** 每个项目的分支、ahead/behind、改动和冲突，点一下就能看到。
+
+![菜单栏面板，列出六个项目](docs/screenshots/menu-bar.png)
+
+**JetBrains IDE 的 Git 功能，不用打开 IDE。** 带分支图的 Log、分支管理、cherry-pick、交互式 rebase、三栏合并、Shelve 等。
+
+![带分支图和提交详情的 Git Log](docs/screenshots/log.png)
 
 ## 为什么做这个
 
@@ -45,7 +62,7 @@ stage / unstage（暂存区）模型。
   鼠标悬停可以展开文件列表，直接在那里提交或 fetch，全屏应用上面也能弹出。
 - **任何编辑器都能调用的模态提交窗口。** `quickcommit commit <path>` 只打开提交对话框，
   可以在 GoLand、IntelliJ IDEA、VS Code、Cursor、Zed 或终端里绑定快捷键。
-- **完整的 GoLand Git 功能：** 带分支图的 Log、分支弹窗和 Smart Checkout、交互式 rebase、
+- **完整的 JetBrains IDE Git 功能：** 带分支图的 Log、分支弹窗和 Smart Checkout、交互式 rebase、
   cherry-pick、reset、revert、三栏冲突合并、Annotate（blame）、文件历史、stash、补丁、
   worktree，以及 `⌃V` 操作弹窗。
 - **底层就是 `git` 命令行。** 所有操作都调用 git CLI，hooks、GPG/SSH 签名、credential helper、
@@ -80,21 +97,24 @@ stage / unstage（暂存区）模型。
 - Commit and Push（`⌥⌘K`）；git hooks 照常执行，hook 失败时输出显示在提交窗口里
 - 按文件、hunk、行回滚（`⌥⌘Z`）；Add、加入 `.gitignore`、Show Diff、与剪贴板比较
 - Changelist（`F6` 移动）；按整个文件，或只按勾选的 hunk 和行搁置（提交按钮下拉的 Shelve Checked Changes…、diff 右键的 Shelve Selected Changes…）；Unshelve 可以整体或部分恢复，并和之后的改动合并
-- 双栏或单栏 diff、字词级高亮、语法高亮、忽略空白、`F7`/`⇧F7` 跳转
+- 双栏或单栏 diff、字词级高亮、语法高亮、忽略空白、`F7`/`⇧F7` 跳转；diff 窗口里用 `←`/`→` 切换改动文件
+- 图片、PDF、音频和视频可以在查看器里打开，在所有 diff 里左右对比（图片显示大小和尺寸，可以缩放）
 - Log 里提交的改动可以在独立窗口打开（回到上次关闭时的位置，哪块屏幕都可以），也可以放回主窗口
 
 **Log 和分支**
-- 和 GoLand 一样的分支图 Log；按分支、作者、日期、路径、文本过滤；列宽可拖动
+- 和 JetBrains IDE 一样的分支图 Log；按分支、作者、日期、路径、文本过滤；列宽可拖动
 - 提交详情里有改动文件树和 diff；可以对比两个提交
 - Cherry-pick、Revert、Reset（soft / mixed / hard / keep）、交互式 rebase（pick / reword / edit / squash / fixup / drop）、修改提交信息、合并多个提交、drop
 - 分支弹窗：checkout、Smart Checkout、新建、重命名、删除、merge、rebase、比较、收藏
 - Fetch、Pull、Push 窗口（`⇧⌘K`，默认 `--force-with-lease`）、Update Project（`⌘T`）、界面内认证弹窗
-- 远程管理、Clone、标签
+- 远程管理、Clone、标签；New Tag 会列出已有标签，并给出下一个 patch、minor、major 版本号
 
 **历史、冲突和文件**
 - 文件历史、选中代码行的历史（`git log -L`）、Annotate / blame
 - 三栏合并工具解决冲突；merge、rebase、cherry-pick 进行中时显示 Continue / Abort / Skip
 - 项目文件树和只读 Monaco 查看器，带改动标记
+- Markdown 文件可以只看渲染预览，或和文本并排、同步滚动，相对路径的图片从仓库加载；SVG 同样有 Text / Split / Preview
+- JSON 在查看器、diff 和合并工具里都有高亮和折叠
 - Go to File（`⇧⌘O`）、最近文件（`⌘E`）、Find in Files（`⇧⌘F`，有 ripgrep 时用 ripgrep）
 
 **工具**

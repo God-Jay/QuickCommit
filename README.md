@@ -17,9 +17,29 @@ English · [简体中文](README.zh-CN.md)
 
 </div>
 
-<!-- Screenshots: add docs/screenshots/*.png (or a short GIF) and link them here.
-     A 10-second GIF of "agent edits files → pick hunks → ⌘Enter" is the single
-     best thing for this README. -->
+![Commit tool window: one hunk of session.go left out of the commit, README.md and logo.png unchecked, Git log below](docs/screenshots/commit.png)
+
+<sub>**Commit without staging.** Check files, hunks or single lines and press `⌘Enter`. Here one hunk of `session.go` stays out of the commit.</sub>
+
+**Review what your agent just changed.** Filter the change list to the last 15
+minutes, the last hour or today, so you review one agent run at a time.
+
+![Time filter over the change tree, with a side-by-side diff](docs/screenshots/review.png)
+
+**A commit window for any editor.** `quickcommit commit <path>` opens only this
+window. Bind it to a key in JetBrains IDEs, VS Code, Cursor, Zed or the terminal.
+
+![Standalone commit window](docs/screenshots/commit-window.png)
+
+**Every repository in the menu bar.** Branch, ahead/behind, changes and
+conflicts for all your projects, one click away.
+
+![Menu bar panel listing six projects](docs/screenshots/menu-bar.png)
+
+**JetBrains IDE Git, without the IDE.** Log with branch graph, branches,
+cherry-pick, interactive rebase, three-way merge, shelve and more.
+
+![Git log with branch graph and commit details](docs/screenshots/log.png)
 
 ## Why
 
@@ -52,7 +72,7 @@ unstage model instead.
 - **A modal commit window for any editor.** `quickcommit commit <path>` opens just
   the commit dialog. Bind it to a key in GoLand, IntelliJ IDEA, VS Code, Zed or
   your terminal.
-- **The full GoLand Git toolset:** log with branch graph, branch popup with Smart
+- **The full JetBrains IDE Git toolset:** log with branch graph, branch popup with Smart
   Checkout, interactive rebase, cherry-pick, reset, revert, three-way conflict
   resolution, annotate (blame), file history, stash, patches, worktrees and the
   `⌃V` operations popup.
@@ -93,21 +113,24 @@ unstage model instead.
 - Commit and Push (`⌥⌘K`); your git hooks run as usual, and a failing hook's output shows in the commit window
 - Rollback files, hunks or lines (`⌥⌘Z`); Add, Add to `.gitignore`, Show Diff, Compare with Clipboard
 - Changelists (`F6` to move); Shelve whole files, or only the checked hunks and lines (Shelve Checked Changes… in the commit button menu, Shelve Selected Changes… in the diff); Unshelve, fully or in part, merging with what changed since
-- Side-by-side or unified diff, word-level highlight, syntax highlight, ignore whitespace, `F7`/`⇧F7` navigation
+- Side-by-side or unified diff, word-level highlight, syntax highlight, ignore whitespace, `F7`/`⇧F7` navigation; in a diff window `←`/`→` steps through the changed files
+- Images, PDFs, audio and video open in the viewer and compare side by side in every diff (images show size and dimensions and can be zoomed)
 - A commit's changes from the Log open in their own window, where you last closed one (on any display), and can be moved back into the main window
 
 **Log and branches**
-- Git log with a branch graph like GoLand's; filter by branch, author, date, path and text; resizable columns
+- Git log with a branch graph like JetBrains IDEs'; filter by branch, author, date, path and text; resizable columns
 - Commit details with the changed-file tree and diff; compare two commits
 - Cherry-pick, revert, reset (soft / mixed / hard / keep), interactive rebase (pick / reword / edit / squash / fixup / drop), edit message, squash commits, drop
 - Branch popup: checkout, Smart Checkout, new branch, rename, delete, merge, rebase, compare, favourites
 - Fetch, Pull, Push window (`⇧⌘K`, `--force-with-lease`), Update Project (`⌘T`), in-app credential prompts
-- Remotes, clone, tags
+- Remotes, clone, tags; New Tag lists existing tags and offers the next patch, minor and major version
 
 **History, conflicts and files**
 - File history, history for a selection (`git log -L`), annotate / blame
 - Three-way merge tool for conflicts; Continue / Abort / Skip banners for merge, rebase and cherry-pick
 - Project file tree and read-only Monaco viewer with change markers
+- Markdown files show a rendered preview alone or beside the text, scrolled together, with relative images loaded from the repository; SVG gets Text / Split / Preview the same way
+- JSON is highlighted and foldable in the viewer, diffs and merge tool
 - Go to File (`⇧⌘O`), Recent Files (`⌘E`), Find in Files (`⇧⌘F`, uses ripgrep when available)
 
 **Tools**
